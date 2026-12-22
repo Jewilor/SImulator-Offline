@@ -19,6 +19,7 @@ internal sealed class TestButtonManagerFactory : ButtonManagerFactory
     private sealed class TestWebButtons(IButtonManagerListener listener, ConcurrentDictionary<string, WebQuestionSelection> selections)
         : ButtonManagerBase(listener), ICommandExecutor
     {
+        public override bool ArePlayersManaged() => true;
         public override bool Start() => true;
         public override void Stop() { }
         public override ICommandExecutor TryGetCommandExecutor() => this;

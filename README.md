@@ -6,8 +6,8 @@
 
 | Если вы… | Скачайте | Что сделать |
 | --- | --- | --- |
-| Запускаете впервые | [Полная сборка RAR, 1,98 ГБ](https://github.com/Jewilor/SImulator-Offline/releases/download/v3.5.0-offline.3/SImulator-Local-2GB-v3.rar) и [обновление ZIP](https://github.com/Jewilor/SImulator-Offline/releases/download/v3.5.0-offline.4/SImulator-Update-v4.zip) | Распакуйте RAR, затем распакуйте ZIP в папку с `SImulator.exe` с заменой файлов. |
-| Уже распаковали предыдущую офлайн-сборку этого форка | [Обновление ZIP](https://github.com/Jewilor/SImulator-Offline/releases/download/v3.5.0-offline.4/SImulator-Update-v4.zip) | Закройте SImulator, распакуйте ZIP в папку с `SImulator.exe` с заменой файлов и запустите приложение снова. На телефонах обновите страницу веб-кнопок. |
+| Запускаете впервые | [Полная сборка RAR, 1,98 ГБ](https://github.com/Jewilor/SImulator-Offline/releases/download/v3.5.0-offline.3/SImulator-Local-2GB-v3.rar) и [обновление ZIP](https://github.com/Jewilor/SImulator-Offline/releases/download/v3.5.0-offline.5/SImulator-Update-v5.zip) | Распакуйте RAR, затем распакуйте ZIP в папку с `SImulator.exe` с заменой файлов. |
+| Уже распаковали предыдущую офлайн-сборку этого форка | [Обновление ZIP](https://github.com/Jewilor/SImulator-Offline/releases/download/v3.5.0-offline.5/SImulator-Update-v5.zip) | Закройте SImulator, распакуйте ZIP в папку с `SImulator.exe` с заменой файлов и запустите приложение снова. На телефонах обновите страницу веб-кнопок. |
 
 Полная сборка включает среду .NET, движок llama.cpp и Qwen3 4B. Для игры и оценки ответов достаточно локальных файлов. Подготовьте архив и пак на компьютере с интернетом и перенесите их на офлайн-ПК.
 

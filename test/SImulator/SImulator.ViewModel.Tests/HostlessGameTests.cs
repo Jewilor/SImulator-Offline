@@ -115,8 +115,8 @@ public sealed class HostlessGameTests
         await using var game = await StartAsync(new GeneratedPackage(firstQuestion, secondQuestion), buttons: buttons);
         var first = game.Players[0];
         var second = game.Players[1];
-        Assert.That(game.TryConnectPlayer(first.Name, "phone-1"), Is.True);
-        Assert.That(game.TryConnectPlayer(second.Name, "phone-2"), Is.True);
+        Assert.That(game.TryConnectPlayer("2", "phone-2"), Is.True);
+        Assert.That(game.TryConnectPlayer("1", "phone-1"), Is.True);
 
         await WaitUntilAsync(() => buttons.Selections.ContainsKey("phone-1"));
         var selection = buttons.Selections["phone-1"];

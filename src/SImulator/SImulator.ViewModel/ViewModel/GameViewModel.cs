@@ -1417,7 +1417,7 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
 
     internal void AddPlayerCore(PlayerInfo player)
     {
-        if (!ManagedMode)
+        if (!ManagedMode || PlayWithoutShowman)
         {
             player.Name = string.IsNullOrWhiteSpace(player.Name)
                 ? GetUniqueName((Players.Count + 1).ToString(), player)
@@ -1781,13 +1781,14 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
     public void PlayThemes(List<string> roundThemes)
     {
         Continuation = AfterRoundThemes;
-        if (PlayWithoutShowman)
+        _gameActions.ShowThemes(roundThemes.ToArray());
+    }
+
+    internal void FinishHostlessRoundThemes()
+    {
+        if (_continuation == AfterRoundThemes)
         {
-            ScheduleHostlessAdvance(1_800);
-        }
-        else
-        {
-            _gameActions.ShowThemes(roundThemes.ToArray());
+            ScheduleHostlessAdvance(500);
         }
     }
 

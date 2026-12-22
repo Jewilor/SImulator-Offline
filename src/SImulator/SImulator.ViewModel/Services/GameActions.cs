@@ -52,12 +52,17 @@ internal sealed class GameActions : IGameActions, ITaskRunHandler<Tasks>
             case Tasks.ShowTheme:
                 if (arg < 0 || arg >= _themeNames.Length)
                 {
+                    if (arg == _themeNames.Length && GameViewModel.PlayWithoutShowman)
+                    {
+                        GameViewModel.FinishHostlessRoundThemes();
+                    }
+
                     break;
                 }
 
                 _presentationController.SetTheme(_themeNames[arg], true);
                 _nextThemeIndex = arg + 1;
-                _taskRunner.ScheduleExecution(Tasks.ShowTheme, 20, arg + 1);
+                _taskRunner.ScheduleExecution(Tasks.ShowTheme, GameViewModel.PlayWithoutShowman ? 3.5 : 20, arg + 1);
                 break;
         }
     }
