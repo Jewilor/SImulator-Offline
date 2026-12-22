@@ -17,6 +17,17 @@ public sealed class AppSettings : INotifyPropertyChanged
 
     #region Settings
 
+    /// <summary>
+    /// Lets players enter answers and keeps score without a dedicated showman.
+    /// </summary>
+    [DefaultValue(false)]
+    public bool PlayWithoutShowman { get; set; }
+
+    /// <summary>
+    /// Uses the bundled GGUF model to judge free text in games without a showman.
+    /// </summary>
+    public bool UseLocalAnswerModel { get; set; }
+
     private const int RoundTimeDefaultValue = 600;
 
     private int _roundTime = RoundTimeDefaultValue;

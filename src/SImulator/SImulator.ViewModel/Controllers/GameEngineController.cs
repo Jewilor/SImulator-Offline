@@ -86,15 +86,19 @@ internal sealed class GameEngineController : IQuestionEnginePlayHandler, ISIEngi
     {
         if (_optionsShown.HasValue && !_optionsShown.Value)
         {
-            GameViewModel.Continuation = () =>
-            {
-                OnAskAnswer(mode, duration);
-                return true;
-            };
-
             PresentationController.ShowAnswerOptions();
             _optionsShown = true;
-            return;
+
+            if (!GameViewModel.PlayWithoutShowman)
+            {
+                GameViewModel.Continuation = () =>
+                {
+                    OnAskAnswer(mode, duration);
+                    return true;
+                };
+
+                return;
+            }
         }
 
         GameViewModel.IsQuestionFinished = true;
@@ -115,8 +119,15 @@ internal sealed class GameEngineController : IQuestionEnginePlayHandler, ISIEngi
                 break;
 
             case StepParameterValues.AskAnswerMode_Direct:
-                GameViewModel.AskAnswerDirect();
-                GameViewModel.State = QuestionState.Thinking;
+                if (GameViewModel.PlayWithoutShowman)
+                {
+                    GameViewModel.OpenHostlessDirectAnswers();
+                }
+                else
+                {
+                    GameViewModel.AskAnswerDirect();
+                    GameViewModel.State = QuestionState.Thinking;
+                }
                 break;
 
             default:
@@ -332,11 +343,28 @@ internal sealed class GameEngineController : IQuestionEnginePlayHandler, ISIEngi
         PresentationController.OnQuestionStart();
     }
 
+    public void OnQuestionStart(bool buttonsRequired, Question question, Action skipQuestionCallback)
+    {
+        OnQuestionStart(buttonsRequired, question.Right, skipQuestionCallback);
+
+        if (GameViewModel.PlayWithoutShowman)
+        {
+            GameViewModel.HostlessWrongAnswers = question.Wrong.ToArray();
+            GameViewModel.HostlessQuestionText = question.GetText();
+            GameViewModel.HostlessNotes = string.Join("\n", question.Info.Comments.Text, question.Info.ShowmanComments?.Text).Trim();
+        }
+    }
+
     private string _rightAnswer = "";
 
     public void OnAnswerStart()
     {
         _isAnswer = true;
+
+        if (GameViewModel.PlayWithoutShowman)
+        {
+            GameViewModel.HostlessAnswerRevealed = true;
+        }
 
         GameViewModel.State = QuestionState.Normal;
         GameViewModel.OnRightAnswer();
@@ -519,11 +547,23 @@ internal sealed class GameEngineController : IQuestionEnginePlayHandler, ISIEngi
 
     public void OnGameThemes(IEnumerable<string> themes) => GameViewModel.OnGameThemes(themes);
 
-    public bool OnNumericAnswerType(int deviation) => false;
+    public bool OnNumericAnswerType(int deviation)
+    {
+        GameViewModel.SetHostlessNumericAnswer(deviation);
+        return false;
+    }
 
-    public bool OnPointAnswerType(double deviation) => false;
+    public bool OnPointAnswerType(double deviation)
+    {
+        GameViewModel.SetHostlessGroupReview();
+        return false;
+    }
 
-    public bool OnClientAnswerType() => false;
+    public bool OnClientAnswerType()
+    {
+        GameViewModel.SetHostlessGroupReview();
+        return false;
+    }
 
     public void OnUnsupportedQuestion() { }
 }

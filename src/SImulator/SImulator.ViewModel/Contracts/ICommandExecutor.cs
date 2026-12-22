@@ -8,9 +8,13 @@ public interface ICommandExecutor
 
     void AskTextAnswer();
 
+    void AskTextAnswer(string connectionId);
+
     void AskOralAnswer(string connectionId);
 
     void Cancel();
+
+    void Cancel(string connectionId);
 
     void AskPressButton();
 }

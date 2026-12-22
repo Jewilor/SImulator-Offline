@@ -1,6 +1,7 @@
 ﻿using SIEngine;
 using SImulator.ViewModel.Contracts;
 using SImulator.ViewModel.Model;
+using Utils;
 using Utils.Timers;
 
 namespace SImulator.ViewModel.Services;
@@ -27,6 +28,17 @@ internal sealed class GameActions : IGameActions, ITaskRunHandler<Tasks>
     {
         _taskRunner.ScheduleExecution(Tasks.NoTask, 0, runTimer: false);
 
+        if (GameViewModel.PlayWithoutShowman)
+        {
+            UI.Execute(() => ExecuteTaskCore(taskId, arg), exc => GameViewModel.ReportGameError(exc));
+            return;
+        }
+
+        ExecuteTaskCore(taskId, arg);
+    }
+
+    private void ExecuteTaskCore(Tasks taskId, int arg)
+    {
         switch (taskId)
         {
             case Tasks.MoveNext:

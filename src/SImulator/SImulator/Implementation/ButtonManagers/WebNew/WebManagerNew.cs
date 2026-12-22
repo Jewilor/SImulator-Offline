@@ -103,9 +103,13 @@ public sealed class WebManagerNew(WebApplication webApplication, IGameRepository
 
     public void AskTextAnswer() => SendMessage("ANSWER", "text");
 
+    public void AskTextAnswer(string connectionId) => SendMessageTo(connectionId, "ANSWER", "text");
+
     public void AskOralAnswer(string connectionId) => SendMessageTo(connectionId, "ORAL_ANSWER");
 
     public void Cancel() => SendMessage("CANCEL");
+
+    public void Cancel(string connectionId) => SendMessageTo(connectionId, "CANCEL");
 
     public override void OnPlayersChanged()
     {
@@ -164,13 +168,28 @@ internal sealed class GameRepository(IButtonManagerListener listener, IPlatformS
         () => listener.OnPlayerPressed(playerName),
         exc => platformService.ShowMessage(exc.Message));
 
-    public void OnPlayerAnswer(string playerName, string answer, bool isPreliminary) => UI.Execute(
-        () => listener.OnPlayerAnswered(playerName, answer, isPreliminary),
+    public void OnPlayerAnswer(string connectionId, string playerName, string answer, bool isPreliminary) => UI.Execute(
+        () =>
+        {
+            if (IsCurrentConnection(connectionId, playerName))
+            {
+                listener.OnPlayerAnswered(playerName, answer, isPreliminary);
+            }
+        },
         exc => platformService.ShowMessage(exc.Message));
 
-    public void OnPlayerPass(string playerName) => UI.Execute(
-        () => listener.OnPlayerPassed(playerName),
+    public void OnPlayerPass(string connectionId, string playerName) => UI.Execute(
+        () =>
+        {
+            if (IsCurrentConnection(connectionId, playerName))
+            {
+                listener.OnPlayerPassed(playerName);
+            }
+        },
         exc => platformService.ShowMessage(exc.Message));
+
+    private bool IsCurrentConnection(string connectionId, string playerName) =>
+        listener.GamePlayers.Any(player => player.IsConnected && player.Id == connectionId && player.Name == playerName);
 
     public void OnPlayerStake(string playerName, int stake) => UI.Execute(
         () => listener.OnPlayerStake(playerName, stake),

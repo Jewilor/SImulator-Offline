@@ -46,7 +46,6 @@ internal sealed class TestPlatformManager : PlatformManager, IPlatformService
 
     public void ClearMedia()
     {
-        throw new NotImplementedException();
     }
 
     public override Task CloseMainViewAsync()

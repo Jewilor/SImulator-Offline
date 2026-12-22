@@ -24,7 +24,7 @@ namespace SImulator.ViewModel;
 /// <summary>
 /// Controls a single game run.
 /// </summary>
-public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListener, IAsyncDisposable
+public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManagerListener, IAsyncDisposable
 {
     #region Fields
     private bool _isDisposed = false;
@@ -668,7 +668,8 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
         IGameLogger gameLogger,
         PresentationHandler? presentationHandler,
         IPlatformService platformService,
-        bool managed)
+        bool managed,
+        bool playWithoutShowman = false)
     {
         Settings = settings;
         _gameActions = gameActions;
@@ -678,6 +679,25 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
         _presentationHandler = presentationHandler;
         _platformService = platformService;
         _managed = managed;
+        PlayWithoutShowman = playWithoutShowman;
+        _buzzWithoutShowman = new SimpleCommand(arg =>
+        {
+            if (arg is PlayerInfo player && HostlessCanBuzz && Players.Contains(player))
+            {
+                OnPlayerPressed(player);
+            }
+        });
+        SubmitHostlessAnswer = new SimpleCommand(_ => SubmitHostlessText());
+        SkipHostlessAnswer = new SimpleCommand(_ => FinishHostlessAnswer(""));
+        SubmitHostlessStake = new SimpleCommand(_ => SaveHostlessStake());
+        AppealHostlessAnswer = new SimpleCommand(AppealAssessment);
+        ScoreReviewedAnswer = new SimpleCommand(arg =>
+        {
+            if (arg is string verdict)
+            {
+                ResolveHostlessReview(verdict switch { "right" => 1m, "half" => 0.5m, _ => -1m });
+            }
+        });
 
         LocalInfo = new TableInfoViewModel();
         Players = new ObservableCollection<PlayerInfo>();
@@ -740,11 +760,18 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
             RunQuestionTimer.CanBeExecuted = false;
             StopQuestionTimer.CanBeExecuted = false;
         }
+
+        if (PlayWithoutShowman)
+        {
+            ((SimpleCommand)AddStake).CanBeExecuted = ((SimpleCommand)SubtractStake).CanBeExecuted = false;
+            _back.CanBeExecuted = _buzzWithoutShowman.CanBeExecuted = false;
+            RemovePlayer.CanBeExecuted = ClearPlayers.CanBeExecuted = ResetSums.CanBeExecuted = false;
+        }
     }
 
     private void AddStake_Executed(object? arg)
     {
-        if (arg is not PlayerInfo player)
+        if (PlayWithoutShowman || arg is not PlayerInfo player)
         {
             return;
         }
@@ -757,20 +784,12 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
                 return;
             }
 
-            var increment = IsCommonPrice ? Price : player.Stake;
-
-            player.Sum += increment;
-            player.Right++;
-
-            _gameLogger.Write("{0} +{1}", player.Name, increment);
+            ApplyScore(player, true);
 
             if (!_isQuestion)
             {
                 return;
             }
-
-            _answeringHistory.Push(Tuple.Create(player, increment, true));
-            PresentationController.PlayerIsRight(Players.IndexOf(player));
 
             if (IsCommonPrice)
             {
@@ -795,7 +814,7 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
 
     private void SubtractStake_Executed(object? arg)
     {
-        if (arg is not PlayerInfo player)
+        if (PlayWithoutShowman || arg is not PlayerInfo player)
         {
             return;
         }
@@ -808,19 +827,12 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
                 return;
             }
 
-            var decrement = IsCommonPrice ? (NegativePrice ?? Price) : player.Stake;
-            var substract = Settings.Model.SubstractOnWrong ? decrement : 0;
-
-            player.Sum -= substract;
-            player.Wrong++;
+            ApplyScore(player, false);
 
             if (!_isQuestion)
             {
                 return;
             }
-
-            _gameLogger.Write("{0} -{1}", player.Name, substract);
-            PresentationController.PlayerIsWrong(Players.IndexOf(player));
 
             if (IsCommonPrice)
             {
@@ -835,8 +847,6 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
 
                     PresentationController.SetAnswerState(_selectedAnswerIndex, ItemState.Wrong);
                 }
-
-                _answeringHistory.Push(Tuple.Create(player, Price, false));
 
                 ReturnToQuestion();
             }
@@ -866,6 +876,12 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
 
     private void LocalInfo_AnswerSelected(ItemViewModel answer)
     {
+        if (PlayWithoutShowman)
+        {
+            FinishHostlessAnswer(answer.Label);
+            return;
+        }
+
         if (answer.State != ItemState.Normal)
         {
             if (answer.State == ItemState.Active)
@@ -909,6 +925,12 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
 
         if (answerIndex < 0 || answerIndex >= answerOptions.Length)
         {
+            return;
+        }
+
+        if (PlayWithoutShowman)
+        {
+            FinishHostlessAnswer(answerOptions[answerIndex].Label);
             return;
         }
 
@@ -969,12 +991,24 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
 
     internal bool OnQuestionEnd(string comments)
     {
+        if (PlayWithoutShowman && (_hostlessReviews.Count > 0 || HostlessAssessments.Count > 0))
+        {
+            HostlessAnswerRevealed = true;
+            HostlessAppealsOpen = true;
+            OnPropertyChanged(nameof(HostlessAppealsOpen));
+            ShowHostlessReview();
+        }
+
         if (comments.Length > 0)
         {
             PresentationController.SetQuestionComments(comments);
             Continuation = EndQuestion;
         }
-        else
+        else if (HostlessAssessments.Count > 0)
+        {
+            Continuation = EndQuestion;
+        }
+        else if (HostlessReviewPlayer == null)
         {
             EndQuestion();
         }
@@ -1090,6 +1124,12 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
 
                 if (!_managed)
                 {
+                    if (PlayWithoutShowman)
+                    {
+                        CloseHostlessBuzz();
+                        return;
+                    }
+
                     PresentationController.NoAnswer();
                     StopQuestionTimer_Executed(1);
                     ActiveQuestionCommand = null;
@@ -1127,6 +1167,11 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
     private void ThinkingTimer_Elapsed(object? state) => UI.Execute(
         () =>
         {
+            if (PlayWithoutShowman && IsPaused)
+            {
+                return;
+            }
+
             ThinkingTime++;
 
             if (ThinkingTime < ThinkingTimeMax)
@@ -1134,7 +1179,14 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
                 return;
             }
 
-            StopThinkingTimer_Executed(null);
+            if (HostlessAnswerer != null)
+            {
+                FinishHostlessAnswer("");
+            }
+            else
+            {
+                StopThinkingTimer_Executed(null);
+            }
         },
         exc => OnError(exc.ToString()));
 
@@ -1195,9 +1247,21 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
 
     #region Command handlers
 
-    private void NextRound_Executed(object? arg) => _gameActions.MoveNextRound();
+    private void NextRound_Executed(object? arg)
+    {
+        if (!PlayWithoutShowman || !_isQuestion)
+        {
+            _gameActions.MoveNextRound();
+        }
+    }
 
-    private void PreviousRound_Executed(object? arg) => _gameActions.MoveBackRound();
+    private void PreviousRound_Executed(object? arg)
+    {
+        if (!PlayWithoutShowman || !_isQuestion)
+        {
+            _gameActions.MoveBackRound();
+        }
+    }
 
     private void RunRoundTimer_Executed(object? arg)
     {
@@ -1299,7 +1363,10 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
             ThinkingTime = 0;
         }
 
-        _buttonManager?.TryGetCommandExecutor()?.Cancel();
+        if (!PlayWithoutShowman)
+        {
+            _buttonManager?.TryGetCommandExecutor()?.Cancel();
+        }
 
         if (QuestionForAll)
         {
@@ -1388,7 +1455,7 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
 
     private void GiveTurn_Executed(object? arg)
     {
-        if (arg is not PlayerInfo player)
+        if (arg is not PlayerInfo player || PlayWithoutShowman && _isQuestion && DecisionMode != DecisionMode.AnswererChoosing)
         {
             return;
         }
@@ -1414,6 +1481,7 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
 
     internal async Task StartAsync()
     {
+        await StartLocalAnswerModelAsync();
         _buttonManager = await _platformService.ButtonManagerFactory.CreateAsync(Settings.Model, this, _platformService);
 
         if (_buttonManager != null && _buttonManager.ArePlayersManaged())
@@ -1423,7 +1491,9 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
 
         if (!_managed)
         {
-            for (var i = 0; i < Settings.Model.PlayerCount; i++)
+            var playerCount = PlayWithoutShowman ? Math.Max(1, Settings.Model.PlayerCount) : Settings.Model.PlayerCount;
+
+            for (var i = 0; i < playerCount; i++)
             {
                 AddPlayer.Execute(null);
             }
@@ -1509,6 +1579,12 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
     {
         try
         {
+            if (CheckingHostlessAnswer || HostlessAnswerer != null || HostlessReviewPlayer != null || HostlessStaker != null ||
+                PlayWithoutShowman && DecisionMode is DecisionMode.AnswererChoosing or DecisionMode.Stake)
+            {
+                return;
+            }
+
             if (IsPaused)
             {
                 IsPaused = false;
@@ -1516,8 +1592,15 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
 
             if (_continuation != null)
             {
-                _continuation();
+                var continuation = _continuation;
                 _continuation = null;
+                continuation();
+                return;
+            }
+
+            if (HostlessCanBuzz)
+            {
+                CloseHostlessBuzz();
                 return;
             }
 
@@ -1716,7 +1799,7 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
         var playersWithMinSum = Players.Select((p, i) => (p, i)).Where(pair => pair.p.Sum == minSum).ToArray();
         var playersWithMinSumCount = playersWithMinSum.Length;
 
-        if (playersWithMinSumCount == 1)
+        if (playersWithMinSumCount == 1 || PlayWithoutShowman)
         {
             ChooserIndex = playersWithMinSum[0].i;
             return;
@@ -1799,6 +1882,7 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
 
     private void ClearState()
     {
+        ResetHostlessQuestion();
         StopQuestionTimer_Executed(0);
         StopThinkingTimer_Executed(0);
 
@@ -1862,6 +1946,11 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
     /// </summary>
     private void Back_Executed(object? arg = null)
     {
+        if (PlayWithoutShowman)
+        {
+            return;
+        }
+
         _gameActions.MoveBack();
         ClearState();
 
@@ -1929,6 +2018,8 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
 
         try
         {
+            _answerModelCancellation.Cancel();
+            _localAnswerModel?.Dispose();
             PresentationController.Dispose();
 
             StopRoundTimer.Execute(null);
@@ -2166,6 +2257,23 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
 
     public void OnPlayerAnswered(string playerName, string answer, bool isPreliminary)
     {
+        if (PlayWithoutShowman)
+        {
+            if (!isPreliminary && HostlessAnswerer is { IsConnected: true, Id: { } connectionId } answerer && answerer.Name == playerName)
+            {
+                if (string.IsNullOrWhiteSpace(answer))
+                {
+                    FinishHostlessAnswer("");
+                }
+                else
+                {
+                    SubmitHostlessText(answer, connectionId);
+                }
+            }
+
+            return;
+        }
+
         var player = Players.FirstOrDefault(p => p.Name == playerName);
 
         if (player == null)
@@ -2184,6 +2292,16 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
 
     public void OnPlayerPassed(string playerName)
     {
+        if (PlayWithoutShowman)
+        {
+            if (HostlessAnswerer is { IsConnected: true } player && player.Name == playerName)
+            {
+                FinishHostlessAnswer("");
+            }
+
+            return;
+        }
+
         for (var i = 0; i < Players.Count; i++)
         {
             if (Players[i].Name == playerName)
@@ -2196,6 +2314,11 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
 
     public void OnPlayerStake(string playerName, int stake)
     {
+        if (PlayWithoutShowman)
+        {
+            return;
+        }
+
         for (var i = 0; i < Players.Count; i++)
         {
             if (Players[i].Name == playerName)
@@ -2208,6 +2331,11 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
 
     private bool ProcessPlayerPress(int index, PlayerInfo player)
     {
+        if (PlayWithoutShowman && !HostlessCanBuzz)
+        {
+            return false;
+        }
+
         if (_managed)
         {
             _gameActions.PressButton();
@@ -2251,7 +2379,7 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
         SetSound(Settings.Model.Sounds.PlayerPressed);
         PresentationController.SetActivePlayerIndex(index);
 
-        if (player.Id != null)
+        if (player.Id != null && !PlayWithoutShowman)
         {
             _buttonManager?.TryGetCommandExecutor()?.AskOralAnswer(player.Id);
         }
@@ -2274,9 +2402,15 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
         }
 
         ThinkingTimeMax = Settings.Model.ThinkingTime2;
-        RunThinkingTimer_Executed(0);
-
-        BlockNextButtonForAWhile();
+        if (PlayWithoutShowman)
+        {
+            OpenHostlessInput(player);
+        }
+        else
+        {
+            RunThinkingTimer_Executed(0);
+            BlockNextButtonForAWhile();
+        }
 
         _gameActions.PlayerPressed(player);
 
@@ -2308,12 +2442,19 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
 
     private void OnStateChanged()
     {
+        OnPropertyChanged(nameof(HostlessCanBuzz));
+        _buzzWithoutShowman.CanBeExecuted = HostlessCanBuzz;
+
         switch (_state)
         {
             case QuestionState.Pressing:
                 if (Settings.Model.ShowQuestionBorder)
                 {
                     PresentationController.BeginPressButton();
+                }
+
+                if (Settings.Model.ShowQuestionBorder || PlayWithoutShowman)
+                {
                     _buttonManager?.TryGetCommandExecutor()?.AskPressButton();
                 }
                 break;
@@ -2422,6 +2563,7 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
 
     internal void OnQuestionStart()
     {
+        ResetHostlessQuestion();
         State = QuestionState.Normal;
         _previousState = QuestionState.Normal;
 
@@ -2490,7 +2632,7 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
 
         if (playerCount == 1 && Players[0] == Chooser)
         {
-            if (canSelectChooser)
+            if (canSelectChooser || PlayWithoutShowman)
             {
                 Chooser.IsSelected = true;
                 _selectedPlayer = Chooser;
@@ -2675,6 +2817,11 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
 
     internal bool OnSetAnswererAsCurrent()
     {
+        if (PlayWithoutShowman && Chooser == null)
+        {
+            ChooseStarter();
+        }
+
         if (Chooser != null)
         {
             Chooser.IsSelected = true;
@@ -2686,6 +2833,11 @@ public sealed class GameViewModel : INotifyPropertyChanged, IButtonManagerListen
 
     internal bool OnAskHiddenStakes()
     {
+        if (PlayWithoutShowman)
+        {
+            return OpenHostlessStakes();
+        }
+
         foreach (var player in Players)
         {
             player.Stake = 0;

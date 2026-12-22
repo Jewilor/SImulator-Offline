@@ -1,5 +1,15 @@
 # SI
 
+## SImulator без ведущего
+
+[Скачать сборку для Windows x64](https://github.com/Jewilor/SImulator-Offline/releases/latest)
+
+Распакуйте архив целиком и запустите `SImulator.exe`. Откройте пак `.siq` и включите **Играть без ведущего**. Для смысловой проверки включите **Проверять ответы локальной моделью**. Модель уже в архиве и работает на компьютере с SImulator без доступа к интернету.
+
+Для ответов с телефонов выберите **Кнопки → Веб-доступ** и откройте указанный адрес в браузере телефона в той же локальной сети. После показа эталона решение можно оспорить в окне SImulator.
+
+Этот форк основан на [VladimirKhil/SI](https://github.com/VladimirKhil/SI).
+
 Desktop applications and shared libraries for the SI family of projects:
 
 - **SIGame** — desktop game client and host UI

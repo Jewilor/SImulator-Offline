@@ -17,6 +17,12 @@ public interface IQuestionEnginePlayHandler
     void OnQuestionStart(bool buttonsRequired, ICollection<string> rightAnswers, Action skipQuestionCallback);
 
     /// <summary>
+    /// Handles question start with access to the package's full answer key.
+    /// </summary>
+    void OnQuestionStart(bool buttonsRequired, Question question, Action skipQuestionCallback) =>
+        OnQuestionStart(buttonsRequired, question.Right, skipQuestionCallback);
+
+    /// <summary>
     /// Sets answer options.
     /// </summary>
     /// <param name="answerOptions">Answer options.</param>

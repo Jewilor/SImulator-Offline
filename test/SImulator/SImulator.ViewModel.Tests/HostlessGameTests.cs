@@ -1,0 +1,256 @@
+using NUnit.Framework;
+using SImulator.ViewModel.Model;
+using SImulator.ViewModel.PlatformSpecific;
+using SIPackages;
+using SIPackages.Core;
+
+namespace SImulator.ViewModel.Tests;
+
+[TestFixture]
+public sealed class HostlessGameTests
+{
+    [TestCase(true, -100)]
+    [TestCase(false, 0)]
+    public async Task LegacyPackage_ScoresAnswersAndAllowsAnotherPlayerAfterAMiss(bool subtractOnWrong, int penalty)
+    {
+        await using var game = await StartAsync(new TestPackageSource(), subtractOnWrong);
+        await SelectFirstQuestionAsync(game);
+        await AdvanceUntilAsync(game, () => game.HostlessCanBuzz);
+
+        var first = game.Players[0];
+        var second = game.Players[1];
+        Assert.That(game.OnPlayerPressed(first), Is.True);
+        Submit(game, "Самый умный");
+        Assert.That(first.Sum, Is.EqualTo(penalty));
+        Assert.That(first.Wrong, Is.EqualTo(1));
+        Assert.That(game.OnPlayerPressed(first), Is.False);
+        Assert.That(game.OnPlayerPressed(second), Is.True);
+        Submit(game, "  ИГРЫ   размума!  ");
+        Submit(game, "Игры разума");
+
+        Assert.That(second.Sum, Is.EqualTo(100));
+        Assert.That(second.Right, Is.EqualTo(1));
+        Assert.That(game.Chooser, Is.SameAs(second));
+    }
+
+    [TestCase("Киссинджер", "Кисиснджер", null, 100)]
+    [TestCase("Марс", "Мрас", null, 100)]
+    [TestCase("Марс", "Марш", null, -100)]
+    [TestCase("Кошка", "Кочка", "Кочка", -100)]
+    [TestCase("Событие 1812", "Собтыие 1813", null, -100)]
+    public async Task TextGrading_AllowsTyposWhilePreservingMeaningfulDifferences(
+        string key, string answer, string? wrongAnswer, int expectedScore)
+    {
+        var question = CreateQuestion();
+        question.Right.Add(key);
+
+        if (wrongAnswer != null)
+        {
+            question.Wrong.Add(wrongAnswer);
+        }
+
+        await using var game = await StartAsync(new GeneratedPackage(question));
+        await SelectFirstQuestionAsync(game);
+        await AdvanceUntilAsync(game, () => game.HostlessCanBuzz);
+        Assert.That(game.OnPlayerPressed(game.Players[0]), Is.True);
+        Submit(game, answer);
+        Assert.That(game.Players[0].Sum, Is.EqualTo(expectedScore));
+    }
+
+    [Test]
+    public async Task WebAnswer_UsesTheSameTypoToleranceAndOnlyAcceptsThePlayersFinalSubmission()
+    {
+        await using var game = await StartAsync(new TestPackageSource());
+        var first = game.Players[0];
+        var second = game.Players[1];
+        Assert.That(game.TryConnectPlayer(first.Name, "phone-1"), Is.True);
+        Assert.That(game.TryConnectPlayer(second.Name, "phone-2"), Is.True);
+        await SelectFirstQuestionAsync(game);
+        await AdvanceUntilAsync(game, () => game.HostlessCanBuzz);
+
+        game.OnPlayerPressed(first.Name);
+        Assert.That(game.HostlessAnswerer, Is.SameAs(first));
+        game.OnPlayerAnswered(second.Name, "Игры разума", false);
+        game.OnPlayerAnswered(first.Name, "Игры разума", true);
+        Assert.That(first.Sum, Is.Zero);
+        Assert.That(second.Sum, Is.Zero);
+
+        game.OnPlayerAnswered(first.Name, "Игры разуам", false);
+        game.OnPlayerAnswered(first.Name, "Игры разума", false);
+        Assert.That(first.Sum, Is.EqualTo(100));
+        Assert.That(first.Right, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task QuestionWithoutKey_CollectsAVerdictAfterTheAnswerIsRevealed()
+    {
+        var question = CreateQuestion();
+        question.Parameters[QuestionParameterNames.Answer] = TextContent("An answer shown by the package");
+        await using var game = await StartAsync(new GeneratedPackage(question));
+        await SelectFirstQuestionAsync(game);
+        await AdvanceUntilAsync(game, () => game.HostlessCanBuzz);
+        Assert.That(game.OnPlayerPressed(game.Players[0]), Is.True);
+        Submit(game, "A submitted answer");
+        Assert.That(game.HostlessAnswerRevealed, Is.False);
+        Assert.That(game.Players[0].Sum, Is.Zero);
+
+        await AdvanceUntilAsync(game, () => game.HostlessReviewPlayer != null);
+        Assert.That(game.HostlessAnswerRevealed, Is.True);
+        Assert.That(game.HostlessReviewAnswer, Is.EqualTo("A submitted answer"));
+        game.ScoreReviewedAnswer.Execute("right");
+        game.ScoreReviewedAnswer.Execute("right");
+        Assert.That(game.Players[0].Sum, Is.EqualTo(100));
+    }
+
+    [Test]
+    public async Task ChoiceQuestion_GradesTheSelectedLabel()
+    {
+        var question = CreateQuestion();
+        question.Right.Add("B");
+        question.Parameters[QuestionParameterNames.AnswerType] = new StepParameter
+        {
+            SimpleValue = StepParameterValues.SetAnswerTypeType_Select
+        };
+        question.Parameters[QuestionParameterNames.AnswerOptions] = new StepParameter
+        {
+            Type = StepParameterTypes.Group,
+            GroupValue = new StepParameters { ["A"] = TextContent("One"), ["B"] = TextContent("Two") }
+        };
+
+        await using var game = await StartAsync(new GeneratedPackage(question));
+        await SelectFirstQuestionAsync(game);
+        await AdvanceUntilAsync(game, () => game.HostlessCanBuzz);
+        Assert.That(game.OnPlayerPressed(game.Players[0]), Is.True);
+        game.LocalInfo.SelectAnswer.Execute(game.LocalInfo.AnswerOptions.Options[1]);
+        Assert.That(game.Players[0].Sum, Is.EqualTo(100));
+    }
+
+    [Test]
+    public async Task HiddenStakeQuestion_UsesEachPlayersStakeWhenAllAnswersAreLocked()
+    {
+        var question = CreateQuestion();
+        question.TypeName = QuestionTypes.StakeAll;
+        question.Right.Add("42");
+        question.Parameters[QuestionParameterNames.AnswerType] = new StepParameter
+        {
+            SimpleValue = StepParameterValues.SetAnswerTypeType_Number
+        };
+        question.Parameters[QuestionParameterNames.AnswerDeviation] = new StepParameter { SimpleValue = "2" };
+        await using var game = await StartAsync(new GeneratedPackage(question));
+        game.Players[0].Sum = 200;
+        game.Players[1].Sum = 300;
+
+        await SelectFirstQuestionAsync(game);
+        await AdvanceUntilAsync(game, () => game.HostlessStaker != null);
+        Assert.That(game.HostlessStaker, Is.SameAs(game.Players[0]));
+        game.HostlessStake = "150";
+        game.SubmitHostlessStake.Execute(null);
+        Assert.That(game.HostlessStaker, Is.SameAs(game.Players[1]));
+        game.HostlessStake = "250";
+        game.SubmitHostlessStake.Execute(null);
+        await AdvanceUntilAsync(game, () => game.HostlessAnswerer != null);
+
+        Submit(game, "41");
+        Assert.That(game.Players[0].Sum, Is.EqualTo(200));
+        Assert.That(game.HostlessAnswerer, Is.SameAs(game.Players[1]));
+        Submit(game, "37");
+        Assert.That(game.Players[0].Sum, Is.EqualTo(350));
+        Assert.That(game.Players[1].Sum, Is.EqualTo(50));
+    }
+
+    private static async Task<GameViewModel> StartAsync(IPackageSource source, bool subtractOnWrong = true)
+    {
+        var platform = new TestPlatformManager();
+        PlatformManager.Instance = platform;
+        var main = new MainViewModel(new AppSettings
+        {
+            PlayWithoutShowman = true,
+            PlayerCount = 2,
+            SubstractOnWrong = subtractOnWrong,
+            ThinkingTime = 30,
+            PlaySounds = false
+        }, platform) { PackageSource = source };
+        await main.Start.ExecuteAsync(null);
+        Assert.That(main.Game, Is.Not.Null);
+        return main.Game!;
+    }
+
+    [Test]
+    public async Task Appeal_ReplacesThePenaltyWithHalfCreditOnce()
+    {
+        await using var game = await StartAsync(new TestPackageSource());
+        await SelectFirstQuestionAsync(game);
+        await AdvanceUntilAsync(game, () => game.HostlessCanBuzz);
+        var player = game.Players[0];
+        Assert.That(game.OnPlayerPressed(player), Is.True);
+        Submit(game, "Самый умный");
+        Assert.That(player.Sum, Is.EqualTo(-100));
+        var assessment = game.HostlessAssessments.Single();
+
+        await AdvanceUntilAsync(game, () => game.HostlessAppealsOpen);
+        game.AppealHostlessAnswer.Execute(assessment);
+        game.ScoreReviewedAnswer.Execute("half");
+        game.AppealHostlessAnswer.Execute(assessment);
+        game.ScoreReviewedAnswer.Execute("half");
+        Assert.That(player.Sum, Is.EqualTo(50));
+        Assert.That(player.Right, Is.EqualTo(1));
+        Assert.That(player.Wrong, Is.Zero);
+    }
+
+    private static async Task SelectFirstQuestionAsync(GameViewModel game)
+    {
+        await AdvanceUntilAsync(game, () => game.PresentationController.SelectionCallback != null);
+        game.LocalInfo.SelectQuestion.Execute(game.LocalInfo.RoundInfo[0].Questions[0]);
+        await Task.Delay(1800);
+    }
+
+    private static async Task AdvanceUntilAsync(GameViewModel game, Func<bool> reachedStage)
+    {
+        for (var attempt = 0; attempt < 20 && !reachedStage(); attempt++)
+        {
+            game.Next.Execute(null);
+            await Task.Delay(250);
+        }
+
+        Assert.That(reachedStage(), Is.True, "The game did not reach the expected stage.");
+    }
+
+    private static void Submit(GameViewModel game, string answer)
+    {
+        game.HostlessAnswer = answer;
+        game.SubmitHostlessAnswer.Execute(null);
+    }
+
+    private static Question CreateQuestion()
+    {
+        var question = new Question { Price = 100 };
+        question.Parameters[QuestionParameterNames.Question] = TextContent("Question");
+        return question;
+    }
+
+    private static StepParameter TextContent(string text) => new()
+    {
+        Type = StepParameterTypes.Content,
+        ContentValue = [new ContentItem { Type = ContentTypes.Text, Value = text }]
+    };
+
+    private sealed class GeneratedPackage(Question question) : IPackageSource
+    {
+        public string Name => "Test";
+        public string Token => "";
+
+        public Task<(string filePath, bool isTemporary)> GetPackageFileAsync(CancellationToken cancellationToken = default)
+        {
+            var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.siq");
+            using var stream = File.Create(path);
+            using var document = SIDocument.Create(Name, "Tests", stream);
+            var round = new Round { Name = "Round" };
+            var theme = new Theme { Name = "Theme" };
+            theme.Questions.Add(question);
+            round.Themes.Add(theme);
+            document.Package.Rounds.Add(round);
+            document.Save();
+            return Task.FromResult((path, true));
+        }
+    }
+}

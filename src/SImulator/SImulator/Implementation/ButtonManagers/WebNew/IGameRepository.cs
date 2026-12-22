@@ -19,9 +19,9 @@ public interface IGameRepository
 
     void OnPlayerPress(string playerName);
 
-    void OnPlayerAnswer(string playerName, string answer, bool isPreliminary);
+    void OnPlayerAnswer(string connectionId, string playerName, string answer, bool isPreliminary);
 
-    void OnPlayerPass(string playerName);
+    void OnPlayerPass(string connectionId, string playerName);
 
     void OnPlayerStake(string playerName, int stake);
 }

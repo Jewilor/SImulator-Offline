@@ -453,14 +453,16 @@ public sealed class MainViewModel : INotifyPropertyChanged, IButtonManagerListen
             _start.CanBeExecuted = false;
             IsStarting = true;
 
+            var withoutShowman = Settings.PlayWithoutShowman;
+            var useSIGameEngine = Settings.UseSIGameEngine && !withoutShowman;
             var presentationListener = new PresentationListener();
-            var presentationController = _platformService.CreatePresentationController(screen, presentationListener, Settings.Sounds, !Settings.UseSIGameEngine);
+            var presentationController = _platformService.CreatePresentationController(screen, presentationListener, Settings.Sounds, !useSIGameEngine);
 
             presentationController.Error += ShowError;
 
-            var game = Settings.UseSIGameEngine 
+            var game = useSIGameEngine
                 ? await CreateGameNewAsync(presentationController, presentationListener)
-                : await CreateGameAsync(presentationController, presentationListener);
+                : await CreateGameAsync(presentationController, presentationListener, withoutShowman);
 
             Game = game;
 
@@ -652,7 +654,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IButtonManagerListen
         return gameViewModel;
     }
 
-    private async Task<GameViewModel> CreateGameAsync(IPresentationController presentationController, IExtendedListener presentationListener)
+    private async Task<GameViewModel> CreateGameAsync(
+        IPresentationController presentationController,
+        IExtendedListener presentationListener,
+        bool withoutShowman)
     {
         SIDocument document;
 
@@ -681,7 +686,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IButtonManagerListen
                     _ => WellKnownGameRules.Simple
                 },
                 document,
-                GetEngineOptions,
+                withoutShowman
+                    ? () => new EngineOptions { IsPressMode = true, IsMultimediaPressMode = true, ShowRight = true, PlaySpecials = Settings.PlaySpecials }
+                    : GetEngineOptions,
                 gameEngineController,
                 gameEngineController);
         }
@@ -711,7 +718,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IButtonManagerListen
             gameLogger,
             null,
             _platformService,
-            false)
+            false,
+            withoutShowman)
         {
             RoundTimeMax = Settings.RoundTime
         };

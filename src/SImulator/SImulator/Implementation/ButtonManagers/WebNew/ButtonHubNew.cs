@@ -67,7 +67,7 @@ public sealed class ButtonHubNew(IGameRepository gameRepository) : Hub<IButtonCl
                 }
 
                 var answer = args[1];
-                gameRepository.OnPlayerAnswer(playerName, answer, false);
+                gameRepository.OnPlayerAnswer(Context.ConnectionId, playerName, answer, false);
                 break;
 
             case "ANSWER_VERSION":
@@ -77,7 +77,7 @@ public sealed class ButtonHubNew(IGameRepository gameRepository) : Hub<IButtonCl
                 }
 
                 var answerVersion = args[1];
-                gameRepository.OnPlayerAnswer(playerName, answerVersion, true);
+                gameRepository.OnPlayerAnswer(Context.ConnectionId, playerName, answerVersion, true);
                 break;
 
             case "I":
@@ -90,7 +90,7 @@ public sealed class ButtonHubNew(IGameRepository gameRepository) : Hub<IButtonCl
                 break;
 
             case "PASS":
-                gameRepository.OnPlayerPass(playerName);
+                gameRepository.OnPlayerPass(Context.ConnectionId, playerName);
                 break;
 
             case "SET_STAKE":
