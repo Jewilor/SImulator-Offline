@@ -1,17 +1,10 @@
 // The web client forwards the current player's appeal options over its existing game connection.
 globalThis.siHostlessAppeals = {
-    receive(message, requestAppeal) {
-        const prefix = "HOSTLESS_APPEALS\n";
-        const text = message?.Text ?? message?.text;
-        if (!(message?.IsSystem ?? message?.isSystem) || (message?.Sender ?? message?.sender) !== "@" ||
-            typeof text !== "string" || !text.startsWith(prefix)) {
-            return false;
-        }
-
-        const entries = JSON.parse(text.slice(prefix.length));
+    receive(payload, requestAppeal) {
+        const entries = JSON.parse(payload);
         this.clear();
         if (entries.length === 0) {
-            return true;
+            return;
         }
 
         const panel = document.createElement("section");
@@ -48,7 +41,6 @@ globalThis.siHostlessAppeals = {
             panel.append(row);
         }
         document.body.append(panel);
-        return true;
     },
 
     clear() {

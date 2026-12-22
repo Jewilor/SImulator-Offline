@@ -45,6 +45,10 @@ internal sealed class GameActions : IGameActions, ITaskRunHandler<Tasks>
                 _engine.MoveNext();
                 break;
 
+            case Tasks.HostlessAdvance:
+                GameViewModel.AdvanceHostlessQuestion(arg);
+                break;
+
             case Tasks.ShowTheme:
                 if (arg < 0 || arg >= _themeNames.Length)
                 {
@@ -67,6 +71,9 @@ internal sealed class GameActions : IGameActions, ITaskRunHandler<Tasks>
     }
 
     public void MoveNext(int delayMs = 100) => _taskRunner.ScheduleExecution(Tasks.MoveNext, delayMs / 100);
+
+    public void ScheduleHostlessAdvance(int delayMs, int generation) =>
+        _taskRunner.ScheduleExecution(Tasks.HostlessAdvance, delayMs / 100.0, generation);
 
     public void ShowThemes(string[] themeNames)
     {

@@ -558,6 +558,9 @@ public sealed class WebPresentationController : IPresentationController, IWebInt
         return hasMedia;
     }
 
+    public void TrackMediaCompletion(string contentType) =>
+        SendMessage(new { Type = "trackMediaCompletion", ContentType = contentType });
+
     public void OnSimpleRightAnswer(string answer) => SendMessage(new
     {
         Type = "rightAnswer",
@@ -674,6 +677,10 @@ public sealed class WebPresentationController : IPresentationController, IWebInt
 
             case "move":
                 _presentationListener.AskNext();
+                break;
+
+            case "mediaCompleted":
+                UI.Execute(_presentationListener.OnMediaEnd, OnError);
                 break;
 
             case "selectQuestion":

@@ -11,6 +11,8 @@ public interface IGameActions : IDisposable
 
     void MoveNext(int delayMs = 100);
 
+    void ScheduleHostlessAdvance(int delayMs, int generation) { }
+
     void ShowThemes(string[] themeNames);
 
     void MoveBack();

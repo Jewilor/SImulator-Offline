@@ -991,13 +991,26 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
 
     internal bool OnQuestionEnd(string comments)
     {
-        if (PlayWithoutShowman && (_hostlessReviews.Count > 0 || HostlessAssessments.Count > 0))
+        if (PlayWithoutShowman)
         {
             HostlessAnswerRevealed = true;
-            HostlessAppealsOpen = true;
+            HostlessAppealsOpen = _hostlessReviews.Count > 0 || HostlessAssessments.Count > 0;
             OnPropertyChanged(nameof(HostlessAppealsOpen));
             ShowHostlessReview();
             UpdateWebAppeals();
+
+            if (comments.Length > 0)
+            {
+                PresentationController.SetQuestionComments(comments);
+            }
+
+            Continuation = EndQuestion;
+            if (HostlessReviewPlayer == null)
+            {
+                ScheduleHostlessAdvance(HostlessAppealsOpen ? HostlessAppealWindowMs : comments.Length > 0 ? 3_000 : 100);
+            }
+
+            return RoundTimeMax > 0 && RoundTime >= RoundTimeMax;
         }
 
         if (comments.Length > 0)
@@ -1005,11 +1018,7 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
             PresentationController.SetQuestionComments(comments);
             Continuation = EndQuestion;
         }
-        else if (HostlessAssessments.Count > 0)
-        {
-            Continuation = EndQuestion;
-        }
-        else if (HostlessReviewPlayer == null)
+        else
         {
             EndQuestion();
         }
@@ -1038,6 +1047,11 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
 
     private void GameHost_MediaEnd()
     {
+        if (_hostlessMediaGeneration == _hostlessAdvanceGeneration)
+        {
+            ScheduleHostlessAdvance(300);
+        }
+
         if (ActiveMediaCommand == StopMediaTimer)
         {
             ActiveMediaCommand = RunMediaTimer;
@@ -1591,6 +1605,12 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
                 IsPaused = false;
             }
 
+            if (PlayWithoutShowman)
+            {
+                _hostlessAdvanceGeneration++;
+                _hostlessMediaGeneration = null;
+            }
+
             if (_continuation != null)
             {
                 var continuation = _continuation;
@@ -1670,6 +1690,10 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
         }
 
         LocalInfo.TStage = TableStage.Special;
+        if (PlayWithoutShowman)
+        {
+            ScheduleHostlessAdvance(1_500);
+        }
     }
 
     internal void OnPackage(string packageName, MediaInfo? packageLogo)
@@ -1811,15 +1835,16 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
         }
     }
 
-    public void StartQuestionTimer()
+    public void StartQuestionTimer(int duration = 0)
     {
-        if (Settings.Model.ThinkingTime <= 0)
+        var time = duration > 0 ? duration : Settings.Model.ThinkingTime;
+        if (time <= 0)
         {
             return;
         }
 
         // Runs timer in game with false starts
-        QuestionTimeMax = Settings.Model.ThinkingTime;
+        QuestionTimeMax = time;
         PresentationController.SetTimerMaxTime(QuestionTimeMax * 10);
         RunQuestionTimer_Executed(0);
     }

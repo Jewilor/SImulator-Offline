@@ -2,6 +2,8 @@ using SImulator.ViewModel.Model;
 using SImulator.ViewModel.Properties;
 using SImulator.ViewModel.Services;
 using SImulator.ViewModel.Contracts;
+using SIPackages;
+using SIPackages.Core;
 using SIUI.ViewModel;
 using System.Globalization;
 using System.Collections.ObjectModel;
@@ -32,6 +34,54 @@ public sealed partial class GameViewModel
     private bool _checkingAnswer;
     private HostlessAssessment? _appeal;
     private readonly Queue<HostlessAssessment> _pendingAppeals = new();
+    private int _hostlessAdvanceGeneration;
+    private int? _hostlessMediaGeneration;
+
+    private const int HostlessAppealWindowMs = 15_000;
+
+    private void ScheduleHostlessAdvance(int delayMs)
+    {
+        _hostlessMediaGeneration = null;
+        _gameActions.ScheduleHostlessAdvance(delayMs, ++_hostlessAdvanceGeneration);
+    }
+
+    internal void AdvanceHostlessQuestion(int generation)
+    {
+        if (_isDisposed || generation != _hostlessAdvanceGeneration ||
+            HostlessAnswerer != null || HostlessReviewPlayer != null || HostlessStaker != null || CheckingHostlessAnswer)
+        {
+            return;
+        }
+
+        if (IsPaused)
+        {
+            _gameActions.ScheduleHostlessAdvance(500, generation);
+            return;
+        }
+
+        Next_Executed();
+    }
+
+    internal void ScheduleHostlessContent(IReadOnlyCollection<ContentItem> content)
+    {
+        if (!PlayWithoutShowman || content.LastOrDefault() is not { WaitForFinish: true } waiting)
+        {
+            return;
+        }
+
+        var playableMedia = waiting.Type is ContentTypes.Audio or ContentTypes.Video;
+        var delay = waiting.Duration > TimeSpan.Zero
+            ? (int)Math.Clamp(waiting.Duration.TotalMilliseconds, 100, 120_000)
+            : playableMedia ? 60_000
+            : Math.Clamp(1_200 + 55 * content.Where(item => item.Type == ContentTypes.Text).Sum(item => item.Value.Length), 2_000, 15_000);
+
+        ScheduleHostlessAdvance(delay);
+        if (playableMedia && waiting.Duration == TimeSpan.Zero)
+        {
+            _hostlessMediaGeneration = _hostlessAdvanceGeneration;
+            PresentationController.TrackMediaCompletion(waiting.Type);
+        }
+    }
 
     public sealed record HostlessAssessment(PlayerInfo Player, string Answer, decimal Factor, int Points)
     {
@@ -188,6 +238,8 @@ public sealed partial class GameViewModel
         }
 
         HostlessAnswerer = null;
+        _hostlessAdvanceGeneration++;
+        _hostlessMediaGeneration = null;
         HostlessStaker = null;
         HostlessAnswerRevealed = false;
         _hostlessParticipants.Clear();
@@ -226,9 +278,12 @@ public sealed partial class GameViewModel
         }
     }
 
-    internal void OpenHostlessDirectAnswers()
+    private int _hostlessDirectDuration;
+
+    internal void OpenHostlessDirectAnswers(int duration)
     {
         _hostlessDirect = true;
+        _hostlessDirectDuration = duration;
         State = QuestionState.Thinking;
         _hostlessParticipants.Clear();
         _hostlessDirectAnswers.Clear();
@@ -269,7 +324,8 @@ public sealed partial class GameViewModel
 
         _selectedPlayer = player;
         player.IsSelected = true;
-        ThinkingTimeMax = QuestionForAll ? Settings.Model.FinalQuestionThinkingTime : Settings.Model.SpecialQuestionThinkingTime;
+        ThinkingTimeMax = _hostlessDirectDuration > 0 ? _hostlessDirectDuration
+            : QuestionForAll ? Settings.Model.FinalQuestionThinkingTime : Settings.Model.SpecialQuestionThinkingTime;
         OpenHostlessInput(player);
     }
 
@@ -357,6 +413,12 @@ public sealed partial class GameViewModel
 
     private async Task<decimal?> ScoreHostlessAnswerAsync(PlayerInfo player, string answer)
     {
+        if (string.IsNullOrWhiteSpace(answer))
+        {
+            ApplyScore(player, false);
+            return -1m;
+        }
+
         var basicVerdict = JudgeHostlessAnswer(answer);
         decimal? factor = basicVerdict.HasValue ? (basicVerdict.Value ? 1m : -1m) : null;
 
@@ -364,21 +426,25 @@ public sealed partial class GameViewModel
             ? string.Join("\n", _hostlessDisplayedText.Distinct())
             : HostlessQuestionText;
 
-        if (Settings.Model.UseLocalAnswerModel && !_hostlessGroupReview && _hostlessNumericDeviation == null &&
-            LocalInfo.LayoutMode != LayoutMode.AnswerOptions && !string.IsNullOrWhiteSpace(answer) &&
-            (!string.IsNullOrWhiteSpace(question) || QuestionAnswers.Any(key => !string.IsNullOrWhiteSpace(key))))
+        if (!_hostlessGroupReview && _hostlessNumericDeviation == null && LocalInfo.LayoutMode != LayoutMode.AnswerOptions)
         {
-            factor = _localAnswerModel == null ? null : await _localAnswerModel.GradeAsync(
-                question, QuestionAnswers, HostlessWrongAnswers, HostlessNotes, answer, _answerModelCancellation.Token);
+            var compoundScore = HostlessScoringRubric.GradeCompoundKey(question, HostlessNotes, answer, QuestionAnswers, HostlessWrongAnswers);
 
-            if (_localAnswerModel == null || _localAnswerModel.LastFailure is { })
+            if (compoundScore.HasValue)
             {
-                if (!_answerModelCancellation.IsCancellationRequested)
+                factor = compoundScore;
+            }
+            else if (basicVerdict != true && Settings.Model.UseLocalAnswerModel &&
+                (!string.IsNullOrWhiteSpace(question) || QuestionAnswers.Any(key => !string.IsNullOrWhiteSpace(key))))
+            {
+                var rubric = HostlessScoringRubric.Read(question, HostlessNotes);
+                factor = _localAnswerModel == null ? null : await _localAnswerModel.GradeAsync(
+                    question, QuestionAnswers, HostlessWrongAnswers, HostlessNotes, rubric, answer, _answerModelCancellation.Token);
+
+                if (!_answerModelCancellation.IsCancellationRequested && (_localAnswerModel == null || _localAnswerModel.LastFailure is { }))
                 {
                     _gameLogger.Write("Local answer model: {0}", _localAnswerModel?.LastFailure ?? "unavailable");
                 }
-
-                factor = basicVerdict == true ? 1m : null;
             }
         }
 
@@ -390,10 +456,7 @@ public sealed partial class GameViewModel
         if (factor.HasValue)
         {
             var points = ApplyScore(player, factor > 0, factor.Value);
-            if (!string.IsNullOrWhiteSpace(answer))
-            {
-                HostlessAssessments.Add(new(player, answer, factor.Value, points));
-            }
+            HostlessAssessments.Add(new(player, answer, factor.Value, points));
         }
         else
         {
@@ -405,11 +468,6 @@ public sealed partial class GameViewModel
 
     private bool? JudgeHostlessAnswer(string answer)
     {
-        if (string.IsNullOrWhiteSpace(answer))
-        {
-            return false;
-        }
-
         if (_hostlessGroupReview)
         {
             return null;
@@ -604,6 +662,7 @@ public sealed partial class GameViewModel
             HostlessAssessments.Remove(appeal);
             ShowHostlessReview();
             UpdateWebAppeals();
+            ResumeAfterHostlessReview();
             return;
         }
 
@@ -612,7 +671,8 @@ public sealed partial class GameViewModel
             return;
         }
 
-        ApplyScore(review.Player, factor > 0, factor);
+        var points = ApplyScore(review.Player, factor > 0, factor);
+        HostlessAssessments.Add(new(review.Player, review.Answer, factor, points));
 
         if (factor > 0 && !_hostlessDirect)
         {
@@ -620,10 +680,15 @@ public sealed partial class GameViewModel
         }
 
         ShowHostlessReview();
+        UpdateWebAppeals();
+        ResumeAfterHostlessReview();
+    }
 
-        if (HostlessReviewPlayer == null && _continuation == null)
+    private void ResumeAfterHostlessReview()
+    {
+        if (HostlessReviewPlayer == null)
         {
-            EndQuestion();
+            ScheduleHostlessAdvance(HostlessAssessments.Count > 0 ? HostlessAppealWindowMs : 100);
         }
     }
 }

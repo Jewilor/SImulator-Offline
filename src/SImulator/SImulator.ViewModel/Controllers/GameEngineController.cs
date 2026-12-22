@@ -114,14 +114,14 @@ internal sealed class GameEngineController : IQuestionEnginePlayHandler, ISIEngi
         {
             case StepParameterValues.AskAnswerMode_Button:
                 GameViewModel.StopThinkingTimer_Executed(0);
-                GameViewModel.StartQuestionTimer();
+                GameViewModel.StartQuestionTimer(GameViewModel.PlayWithoutShowman ? duration : 0);
                 GameViewModel.AskAnswerButton();
                 break;
 
             case StepParameterValues.AskAnswerMode_Direct:
                 if (GameViewModel.PlayWithoutShowman)
                 {
-                    GameViewModel.OpenHostlessDirectAnswers();
+                    GameViewModel.OpenHostlessDirectAnswers(duration);
                 }
                 else
                 {
@@ -190,6 +190,7 @@ internal sealed class GameEngineController : IQuestionEnginePlayHandler, ISIEngi
             PresentationController.OnSimpleRightAnswer(content.First().Value);
         }
 
+        GameViewModel.ScheduleHostlessContent(content);
         var hasMedia = PresentationController.OnQuestionContent(content, TryGetMediaUri, textToShow);
 
         if (hasMedia)

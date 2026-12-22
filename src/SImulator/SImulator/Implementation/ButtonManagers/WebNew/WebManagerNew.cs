@@ -136,8 +136,11 @@ public sealed class WebManagerNew(WebApplication webApplication, IGameRepository
 
     public void AskPressButton() => SendMessage("TRY");
 
-    public void SetAppeals(string connectionId, IReadOnlyList<WebAppeal> appeals) =>
-        SendMessageTo(connectionId, "HOSTLESS_APPEALS", JsonSerializer.Serialize(appeals, JsonSerializerOptions.Web));
+    public void SetAppeals(string connectionId, IReadOnlyList<WebAppeal> appeals)
+    {
+        var context = webApplication.Services.GetRequiredService<IHubContext<ButtonHubNew, IButtonClient>>();
+        context.Clients.Client(connectionId).HostlessAppeals(JsonSerializer.Serialize(appeals, JsonSerializerOptions.Web));
+    }
 }
 
 internal sealed class GameRepository(IButtonManagerListener listener, IPlatformService platformService) : IGameRepository

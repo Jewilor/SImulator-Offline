@@ -206,13 +206,13 @@ public sealed class HostlessGameTests
         Assert.That(game.TryConnectPlayer(first.Name, "phone-1"), Is.True);
         Assert.That(game.TryConnectPlayer(second.Name, "phone-2"), Is.True);
         await SelectFirstQuestionAsync(game);
-        await AdvanceUntilAsync(game, () => game.HostlessCanBuzz);
+        await WaitUntilAsync(() => game.HostlessCanBuzz);
         game.OnPlayerPressed(first.Name);
         game.OnPlayerAnswered(first.Name, "Игры разума", false);
         var assessment = game.HostlessAssessments.Single();
         Assert.That(game.TryAppeal("phone-2", assessment.Id), Is.False);
 
-        await AdvanceUntilAsync(game, () => game.HostlessAppealsOpen);
+        await WaitUntilAsync(() => game.HostlessAppealsOpen);
         Assert.That(game.TryAppeal("phone-1", assessment.Id), Is.False);
         Assert.That(game.TryAppeal("unknown", assessment.Id), Is.False);
         Assert.That(game.TryAppeal("phone-2", assessment.Id), Is.True);
@@ -221,6 +221,52 @@ public sealed class HostlessGameTests
         game.ScoreReviewedAnswer.Execute("wrong");
         Assert.That(game.TryAppeal("phone-2", assessment.Id), Is.False);
         Assert.That(first.Sum, Is.EqualTo(-100));
+    }
+
+    [TestCase("Имя героя", 100)]
+    [TestCase("Название мультфильма", 50)]
+    [TestCase("Названние мультфильма", 50)]
+    public async Task HalfCreditInQuestion_UsesBothPartsOfThePackKey(string answer, int expectedScore)
+    {
+        var question = CreateQuestion();
+        question.Parameters[QuestionParameterNames.Question] = TextContent("Назвать персонажа\nмульт - 0.5");
+        question.Parameters[QuestionParameterNames.Answer] = TextContent("Показ эталона");
+        question.Right.Add("Имя героя - Название мультфильма");
+        await using var game = await StartAsync(new GeneratedPackage(question));
+        await SelectFirstQuestionAsync(game);
+        await WaitUntilAsync(() => game.HostlessCanBuzz);
+
+        var player = game.Players[0];
+        Assert.That(game.OnPlayerPressed(player), Is.True);
+        Submit(game, answer);
+        await WaitUntilAsync(() => game.HostlessAppealsOpen);
+
+        Assert.That(player.Sum, Is.EqualTo(expectedScore));
+        Assert.That(game.HostlessAssessments.Single().Points, Is.EqualTo(expectedScore));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task NoAnswer_ContinuesAfterRevealWithoutReview(bool pressed)
+    {
+        var question = CreateQuestion();
+        question.Parameters[QuestionParameterNames.Answer] = TextContent("Показ эталона");
+        await using var game = await StartAsync(new GeneratedPackage(question, CreateQuestion()));
+        game.Settings.Model.ThinkingTime = 1;
+        game.Settings.Model.ThinkingTime2 = 1;
+
+        await SelectFirstQuestionAsync(game);
+        await WaitUntilAsync(() => game.HostlessCanBuzz);
+        if (pressed)
+        {
+            Assert.That(game.OnPlayerPressed(game.Players[0]), Is.True);
+        }
+
+        await WaitUntilAsync(() => game.Price == 0);
+        Assert.That(game.HostlessReviewPlayer, Is.Null);
+        Assert.That(game.HostlessAppealsOpen, Is.False);
+        Assert.That(game.HostlessAssessments, Is.Empty);
+        Assert.That(game.Players[0].Sum, Is.EqualTo(pressed ? -100 : 0));
     }
 
     private static async Task SelectFirstQuestionAsync(GameViewModel game)
@@ -239,6 +285,16 @@ public sealed class HostlessGameTests
         }
 
         Assert.That(reachedStage(), Is.True, "The game did not reach the expected stage.");
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> reachedStage)
+    {
+        for (var attempt = 0; attempt < 160 && !reachedStage(); attempt++)
+        {
+            await Task.Delay(50);
+        }
+
+        Assert.That(reachedStage(), Is.True, "The game did not reach the expected stage automatically.");
     }
 
     private static void Submit(GameViewModel game, string answer)
@@ -260,7 +316,7 @@ public sealed class HostlessGameTests
         ContentValue = [new ContentItem { Type = ContentTypes.Text, Value = text }]
     };
 
-    private sealed class GeneratedPackage(Question question) : IPackageSource
+    private sealed class GeneratedPackage(params Question[] questions) : IPackageSource
     {
         public string Name => "Test";
         public string Token => "";
@@ -272,7 +328,10 @@ public sealed class HostlessGameTests
             using var document = SIDocument.Create(Name, "Tests", stream);
             var round = new Round { Name = "Round" };
             var theme = new Theme { Name = "Theme" };
-            theme.Questions.Add(question);
+            foreach (var question in questions)
+            {
+                theme.Questions.Add(question);
+            }
             round.Themes.Add(theme);
             document.Package.Rounds.Add(round);
             document.Save();

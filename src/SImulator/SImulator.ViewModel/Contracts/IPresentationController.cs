@@ -157,6 +157,8 @@ public interface IPresentationController : IDisposable
 
     void OnQuestionEnd() { }
 
+    void TrackMediaCompletion(string contentType) { }
+
     void PlayerIsRight(int playerIndex);
 
     void PlayerIsWrong(int playerIndex);

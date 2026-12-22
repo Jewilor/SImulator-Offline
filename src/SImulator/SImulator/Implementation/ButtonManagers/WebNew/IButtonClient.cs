@@ -10,6 +10,8 @@ public interface IButtonClient
     /// <param name="message">Incoming message.</param>
     Task Receive(Message message);
 
+    Task HostlessAppeals(string entries);
+
     /// <summary>
     /// Forces client to disconnect from game (client has been kicked).
     /// </summary>

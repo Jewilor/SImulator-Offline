@@ -114,9 +114,9 @@ public sealed class ButtonHubNew(IGameRepository gameRepository) : Hub<IButtonCl
         Clients.Caller.Receive(message);
     }
 
-    public Task<bool> RequestAppeal(System.Guid assessmentId) =>
-        Context.Items["userName"] is string
-            ? gameRepository.TryAppealAsync(Context.ConnectionId, assessmentId)
+    public Task<bool> RequestAppeal(string assessmentId) =>
+        Context.Items.ContainsKey("userName") && System.Guid.TryParse(assessmentId, out var id)
+            ? gameRepository.TryAppealAsync(Context.ConnectionId, id)
             : Task.FromResult(false);
 
     public async Task LeaveGame()

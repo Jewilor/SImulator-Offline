@@ -1,3 +1,26 @@
+let mediaToTrack;
+let trackedMedia;
+
+window.chrome.webview.addEventListener('message', ({ data }) => {
+    if (data?.type === 'trackMediaCompletion') {
+        mediaToTrack = data.contentType;
+        trackedMedia = undefined;
+    } else if (data?.type === 'content' && mediaToTrack) {
+        const media = data.content.findLast(item => item.type === mediaToTrack);
+        if (media) {
+            trackedMedia = media;
+            mediaToTrack = undefined;
+        }
+    }
+});
+
+globalThis.siHostlessMediaCompleted = function (type, value) {
+    if (trackedMedia?.type === type && trackedMedia.value === value) {
+        trackedMedia = undefined;
+        window.chrome.webview.postMessage({ type: 'mediaCompleted' });
+    }
+};
+
 try {
     sigame.run('reactHost', {
         selectQuestion: function (themeIndex, questionIndex) {
