@@ -17,4 +17,8 @@ public interface ICommandExecutor
     void Cancel(string connectionId);
 
     void AskPressButton();
+
+    void SetAppeals(string connectionId, IReadOnlyList<WebAppeal> appeals) { }
 }
+
+public sealed record WebAppeal(Guid Id, string Name, string Answer, int Points);

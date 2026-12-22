@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using System.Threading.Tasks;
+using System;
 
 namespace SImulator.Implementation.ButtonManagers.WebNew;
 
@@ -24,4 +25,6 @@ public interface IGameRepository
     void OnPlayerPass(string connectionId, string playerName);
 
     void OnPlayerStake(string playerName, int stake);
+
+    Task<bool> TryAppealAsync(string connectionId, Guid assessmentId);
 }

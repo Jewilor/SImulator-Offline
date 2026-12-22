@@ -14,6 +14,7 @@ internal sealed class LocalAnswerModel : IDisposable
     private static readonly JsonSerializerOptions ModelInputJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private readonly HttpClient _client = new(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false });
     private Process? _process;
+    internal string? LastFailure { get; private set; }
 
     internal async Task<bool> StartAsync(CancellationToken cancellationToken)
     {
@@ -23,6 +24,7 @@ internal sealed class LocalAnswerModel : IDisposable
 
         if (!File.Exists(executable) || !File.Exists(weights))
         {
+            LastFailure = "answer-model/llama-server.exe or answer-model/qwen.gguf is missing.";
             return false;
         }
 
@@ -44,7 +46,7 @@ internal sealed class LocalAnswerModel : IDisposable
         foreach (var arg in new[]
         {
             "-m", weights, "--host", "127.0.0.1", "--port", port.ToString(), "-c", "4096",
-            "--parallel", "1", "--n-gpu-layers", "0", "--no-ui", "--jinja", "--no-warmup",
+            "--parallel", "1", "--device", "none", "--n-gpu-layers", "0", "--no-ui", "--jinja", "--no-warmup",
             "--api-key", apiKey
         })
         {
@@ -53,7 +55,7 @@ internal sealed class LocalAnswerModel : IDisposable
 
         _process = Process.Start(startInfo);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(45));
+        timeout.CancelAfter(TimeSpan.FromSeconds(90));
 
         try
         {
@@ -78,9 +80,11 @@ internal sealed class LocalAnswerModel : IDisposable
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
+            LastFailure = "llama-server did not become ready within 90 seconds.";
             return false;
         }
 
+        LastFailure = _process == null ? "llama-server did not start." : $"llama-server exited (0x{_process.ExitCode:X8}).";
         return false;
     }
 
@@ -89,7 +93,8 @@ internal sealed class LocalAnswerModel : IDisposable
         string question, string[] right, string[] wrong, string notes, string answer, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        timeout.CancelAfter(TimeSpan.FromSeconds(60));
+        LastFailure = null;
 
         try
         {
@@ -146,8 +151,9 @@ internal sealed class LocalAnswerModel : IDisposable
                 _ => null
             };
         }
-        catch (Exception exc) when (exc is HttpRequestException or OperationCanceledException or JsonException or KeyNotFoundException or InvalidOperationException or ArgumentException)
+        catch (Exception exc) when (exc is HttpRequestException or OperationCanceledException or JsonException or KeyNotFoundException or InvalidOperationException or ArgumentException or IndexOutOfRangeException)
         {
+            LastFailure = exc is OperationCanceledException ? "Local answer check timed out or was cancelled." : exc.Message;
             return null;
         }
     }

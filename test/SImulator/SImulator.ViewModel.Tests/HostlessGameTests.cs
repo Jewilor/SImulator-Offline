@@ -197,6 +197,32 @@ public sealed class HostlessGameTests
         Assert.That(player.Wrong, Is.Zero);
     }
 
+    [Test]
+    public async Task WebAppeal_RequiresAnotherConnectedPlayerAndAnOpenVerdict()
+    {
+        await using var game = await StartAsync(new TestPackageSource());
+        var first = game.Players[0];
+        var second = game.Players[1];
+        Assert.That(game.TryConnectPlayer(first.Name, "phone-1"), Is.True);
+        Assert.That(game.TryConnectPlayer(second.Name, "phone-2"), Is.True);
+        await SelectFirstQuestionAsync(game);
+        await AdvanceUntilAsync(game, () => game.HostlessCanBuzz);
+        game.OnPlayerPressed(first.Name);
+        game.OnPlayerAnswered(first.Name, "Игры разума", false);
+        var assessment = game.HostlessAssessments.Single();
+        Assert.That(game.TryAppeal("phone-2", assessment.Id), Is.False);
+
+        await AdvanceUntilAsync(game, () => game.HostlessAppealsOpen);
+        Assert.That(game.TryAppeal("phone-1", assessment.Id), Is.False);
+        Assert.That(game.TryAppeal("unknown", assessment.Id), Is.False);
+        Assert.That(game.TryAppeal("phone-2", assessment.Id), Is.True);
+        Assert.That(game.HostlessReviewPlayer, Is.SameAs(first));
+        Assert.That(game.TryAppeal("phone-2", assessment.Id), Is.False);
+        game.ScoreReviewedAnswer.Execute("wrong");
+        Assert.That(game.TryAppeal("phone-2", assessment.Id), Is.False);
+        Assert.That(first.Sum, Is.EqualTo(-100));
+    }
+
     private static async Task SelectFirstQuestionAsync(GameViewModel game)
     {
         await AdvanceUntilAsync(game, () => game.PresentationController.SelectionCallback != null);

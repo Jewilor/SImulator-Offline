@@ -997,6 +997,7 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
             HostlessAppealsOpen = true;
             OnPropertyChanged(nameof(HostlessAppealsOpen));
             ShowHostlessReview();
+            UpdateWebAppeals();
         }
 
         if (comments.Length > 0)
@@ -2170,7 +2171,14 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
 
     internal void ClearThemesComments() => _themesComments.Clear();
 
-    internal void OnQuestionText(string text) => _gameLogger.Write(text);
+    internal void OnQuestionText(string text)
+    {
+        _gameLogger.Write(text);
+        if (PlayWithoutShowman && !HostlessAnswerRevealed && !string.IsNullOrWhiteSpace(text))
+        {
+            _hostlessDisplayedText.Add(text);
+        }
+    }
 
     internal void OnQuestionSelected(int themeIndex, int questionIndex)
     {
@@ -2484,6 +2492,10 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
                 player.IsConnected = true;
 
                 _gameActions.ConnectPlayer(player);
+                if (HostlessAppealsOpen)
+                {
+                    UpdateWebAppeals();
+                }
                 return true;
             }
         }
@@ -2497,6 +2509,10 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
                 player.IsConnected = true;
 
                 _gameActions.ConnectPlayer(player);
+                if (HostlessAppealsOpen)
+                {
+                    UpdateWebAppeals();
+                }
                 return true;
             }
         }

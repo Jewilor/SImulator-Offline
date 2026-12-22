@@ -35,4 +35,6 @@ public interface IButtonManagerListener
     void OnPlayerAnswered(string playerName, string answer, bool isPreliminary) { }
 
     void OnPlayerStake(string playerName, int stake) { }
+
+    bool TryAppeal(string connectionId, Guid assessmentId) => false;
 }

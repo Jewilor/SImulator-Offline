@@ -7,6 +7,9 @@ using SImulator.ViewModel.ButtonManagers;
 using SImulator.ViewModel.Contracts;
 using System.Data;
 using System.IO;
+using System.Text.Json;
+using System;
+using System.Collections.Generic;
 using Utils;
 
 namespace SImulator.Implementation.ButtonManagers.WebNew;
@@ -34,7 +37,7 @@ public sealed class WebManagerNew(WebApplication webApplication, IGameRepository
 
         var webApplication = builder.Build();
 
-        var fileProvider = new PhysicalFileProvider(Path.Combine(builder.Environment.ContentRootPath, "wwwroot2"));
+        var fileProvider = new PhysicalFileProvider(Path.Combine(AppContext.BaseDirectory, "wwwroot2"));
 
         webApplication.UseDefaultFiles(new DefaultFilesOptions
             {
@@ -132,6 +135,9 @@ public sealed class WebManagerNew(WebApplication webApplication, IGameRepository
     }
 
     public void AskPressButton() => SendMessage("TRY");
+
+    public void SetAppeals(string connectionId, IReadOnlyList<WebAppeal> appeals) =>
+        SendMessageTo(connectionId, "HOSTLESS_APPEALS", JsonSerializer.Serialize(appeals, JsonSerializerOptions.Web));
 }
 
 internal sealed class GameRepository(IButtonManagerListener listener, IPlatformService platformService) : IGameRepository
@@ -194,4 +200,7 @@ internal sealed class GameRepository(IButtonManagerListener listener, IPlatformS
     public void OnPlayerStake(string playerName, int stake) => UI.Execute(
         () => listener.OnPlayerStake(playerName, stake),
         exc => platformService.ShowMessage(exc.Message));
+
+    public Task<bool> TryAppealAsync(string connectionId, Guid assessmentId) =>
+        UI.ExecuteAsync(() => listener.TryAppeal(connectionId, assessmentId), exc => platformService.ShowMessage(exc.Message));
 }

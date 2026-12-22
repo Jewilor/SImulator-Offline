@@ -1,6 +1,7 @@
 using SImulator.ViewModel.Model;
 using SImulator.ViewModel.Properties;
 using SImulator.ViewModel.Services;
+using SImulator.ViewModel.Contracts;
 using SIUI.ViewModel;
 using System.Globalization;
 using System.Collections.ObjectModel;
@@ -23,14 +24,19 @@ public sealed partial class GameViewModel
     private int? _hostlessNumericDeviation;
     internal string[] HostlessWrongAnswers { get; set; } = [];
     internal string HostlessQuestionText { get; set; } = "";
+    private readonly List<string> _hostlessDisplayedText = new();
     internal string HostlessNotes { get; set; } = "";
     public string HostlessReviewNotes => HostlessAnswerRevealed ? HostlessNotes : "";
     private LocalAnswerModel? _localAnswerModel;
     private readonly CancellationTokenSource _answerModelCancellation = new();
     private bool _checkingAnswer;
     private HostlessAssessment? _appeal;
+    private readonly Queue<HostlessAssessment> _pendingAppeals = new();
 
-    public sealed record HostlessAssessment(PlayerInfo Player, string Answer, decimal Factor, int Points);
+    public sealed record HostlessAssessment(PlayerInfo Player, string Answer, decimal Factor, int Points)
+    {
+        public Guid Id { get; } = Guid.NewGuid();
+    }
 
     public ObservableCollection<HostlessAssessment> HostlessAssessments { get; } = new();
 
@@ -52,6 +58,7 @@ public sealed partial class GameViewModel
 
         var model = new LocalAnswerModel();
 
+        string? failure;
         try
         {
             if (await model.StartAsync(_answerModelCancellation.Token))
@@ -59,14 +66,16 @@ public sealed partial class GameViewModel
                 _localAnswerModel = model;
                 return;
             }
+
+            failure = model.LastFailure;
         }
-        catch (System.ComponentModel.Win32Exception)
+        catch (Exception exc) when (exc is System.ComponentModel.Win32Exception or IOException or System.Net.Sockets.SocketException)
         {
-            // Continue with group review for answers requiring the model.
+            failure = exc.Message;
         }
 
         model.Dispose();
-        _platformService.ShowMessage(HostlessResources.ModelUnavailable, false);
+        _platformService.ShowMessage($"{HostlessResources.ModelUnavailable}\n{failure}", false);
     }
 
     /// <summary>
@@ -190,11 +199,18 @@ public sealed partial class GameViewModel
         _hostlessGroupReview = false;
         HostlessWrongAnswers = [];
         HostlessQuestionText = "";
+        _hostlessDisplayedText.Clear();
         HostlessNotes = "";
+        var appealsWereOpen = HostlessAppealsOpen;
         HostlessAssessments.Clear();
         HostlessAppealsOpen = false;
         OnPropertyChanged(nameof(HostlessAppealsOpen));
         _appeal = null;
+        _pendingAppeals.Clear();
+        if (appealsWereOpen)
+        {
+            UpdateWebAppeals();
+        }
     }
 
     private void OpenHostlessInput(PlayerInfo player)
@@ -344,12 +360,26 @@ public sealed partial class GameViewModel
         var basicVerdict = JudgeHostlessAnswer(answer);
         decimal? factor = basicVerdict.HasValue ? (basicVerdict.Value ? 1m : -1m) : null;
 
+        var question = _hostlessDisplayedText.Count > 0
+            ? string.Join("\n", _hostlessDisplayedText.Distinct())
+            : HostlessQuestionText;
+
         if (Settings.Model.UseLocalAnswerModel && !_hostlessGroupReview && _hostlessNumericDeviation == null &&
             LocalInfo.LayoutMode != LayoutMode.AnswerOptions && !string.IsNullOrWhiteSpace(answer) &&
-            !string.IsNullOrWhiteSpace(HostlessQuestionText))
+            (!string.IsNullOrWhiteSpace(question) || QuestionAnswers.Any(key => !string.IsNullOrWhiteSpace(key))))
         {
             factor = _localAnswerModel == null ? null : await _localAnswerModel.GradeAsync(
-                HostlessQuestionText, QuestionAnswers, HostlessWrongAnswers, HostlessNotes, answer, _answerModelCancellation.Token);
+                question, QuestionAnswers, HostlessWrongAnswers, HostlessNotes, answer, _answerModelCancellation.Token);
+
+            if (_localAnswerModel == null || _localAnswerModel.LastFailure is { })
+            {
+                if (!_answerModelCancellation.IsCancellationRequested)
+                {
+                    _gameLogger.Write("Local answer model: {0}", _localAnswerModel?.LastFailure ?? "unavailable");
+                }
+
+                factor = basicVerdict == true ? 1m : null;
+            }
         }
 
         if (_answerModelCancellation.IsCancellationRequested)
@@ -474,6 +504,12 @@ public sealed partial class GameViewModel
 
     private void ShowHostlessReview()
     {
+        if (_pendingAppeals.TryDequeue(out var assessment))
+        {
+            BeginAppeal(assessment);
+            return;
+        }
+
         var hasReview = _hostlessReviews.TryPeek(out var review);
         HostlessReviewPlayer = hasReview ? review.Player : null;
         HostlessReviewAnswer = hasReview ? review.Answer : "";
@@ -489,11 +525,64 @@ public sealed partial class GameViewModel
             return;
         }
 
+        BeginAppeal(assessment);
+        UpdateWebAppeals();
+    }
+
+    private void BeginAppeal(HostlessAssessment assessment)
+    {
         _appeal = assessment;
         HostlessReviewPlayer = assessment.Player;
         HostlessReviewAnswer = assessment.Answer;
         OnPropertyChanged(nameof(HostlessReviewPlayer));
         OnPropertyChanged(nameof(HostlessReviewAnswer));
+    }
+
+    public bool TryAppeal(string connectionId, Guid assessmentId)
+    {
+        if (!HostlessAppealsOpen)
+        {
+            return false;
+        }
+
+        var requester = Players.FirstOrDefault(player => player.IsConnected && player.Id == connectionId);
+        var assessment = HostlessAssessments.FirstOrDefault(item => item.Id == assessmentId);
+        if (requester == null || assessment == null || ReferenceEquals(requester, assessment.Player) ||
+            ReferenceEquals(_appeal, assessment) || _pendingAppeals.Contains(assessment))
+        {
+            return false;
+        }
+
+        if (HostlessReviewPlayer == null)
+        {
+            BeginAppeal(assessment);
+        }
+        else
+        {
+            _pendingAppeals.Enqueue(assessment);
+        }
+
+        UpdateWebAppeals();
+        return true;
+    }
+
+    private void UpdateWebAppeals()
+    {
+        var executor = _buttonManager?.TryGetCommandExecutor();
+        if (executor == null)
+        {
+            return;
+        }
+
+        foreach (var player in Players.Where(player => player.IsConnected && player.Id != null))
+        {
+            var available = HostlessAppealsOpen
+                ? HostlessAssessments.Where(item => !ReferenceEquals(item.Player, player) &&
+                    !ReferenceEquals(item, _appeal) && !_pendingAppeals.Contains(item))
+                    .Select(item => new WebAppeal(item.Id, item.Player.Name, item.Answer, item.Points)).ToArray()
+                : [];
+            executor.SetAppeals(player.Id!, available);
+        }
     }
 
     private void ResolveHostlessReview(decimal factor)
@@ -514,6 +603,7 @@ public sealed partial class GameViewModel
             ApplyScore(appeal.Player, factor > 0, factor);
             HostlessAssessments.Remove(appeal);
             ShowHostlessReview();
+            UpdateWebAppeals();
             return;
         }
 
