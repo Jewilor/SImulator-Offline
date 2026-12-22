@@ -19,6 +19,12 @@ public interface ICommandExecutor
     void AskPressButton();
 
     void SetAppeals(string connectionId, IReadOnlyList<WebAppeal> appeals) { }
+
+    void SetQuestionSelection(string connectionId, WebQuestionSelection? selection) { }
 }
 
 public sealed record WebAppeal(Guid Id, string Name, string Answer, int Points);
+
+public sealed record WebQuestionSelection(int Id, WebQuestionTheme[] Themes);
+
+public sealed record WebQuestionTheme(string Name, int?[] Prices);

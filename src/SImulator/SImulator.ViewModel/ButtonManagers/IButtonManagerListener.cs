@@ -37,4 +37,6 @@ public interface IButtonManagerListener
     void OnPlayerStake(string playerName, int stake) { }
 
     bool TryAppeal(string connectionId, Guid assessmentId) => false;
+
+    bool TrySelectQuestion(string connectionId, int selectionId, int themeIndex, int questionIndex) => false;
 }

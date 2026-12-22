@@ -87,6 +87,10 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
                 _chooser = _chooserIndex >= 0 && _chooserIndex < Players.Count ? Players[_chooserIndex] : null;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(Chooser));
+                if (HostlessQuestionSelection != null)
+                {
+                    UpdateWebQuestionSelection();
+                }
             }
         }
     }
@@ -105,6 +109,10 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
                 _chooserIndex = value != null ? Players.IndexOf(value) : -1;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(ChooserIndex));
+                if (HostlessQuestionSelection != null)
+                {
+                    UpdateWebQuestionSelection();
+                }
             }
         }
     }
@@ -994,7 +1002,8 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
         if (PlayWithoutShowman)
         {
             HostlessAnswerRevealed = true;
-            HostlessAppealsOpen = _hostlessReviews.Count > 0 || HostlessAssessments.Count > 0;
+            HostlessAppealsOpen = HostlessAssessments.Count > 0;
+            _hostlessAppealDeadline = Environment.TickCount64 + HostlessAppealWindowMs;
             OnPropertyChanged(nameof(HostlessAppealsOpen));
             ShowHostlessReview();
             UpdateWebAppeals();
@@ -1524,7 +1533,7 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
 
         _selectedPlayers.Clear();
 
-        if (Settings.Model.AutomaticGame)
+        if (PlayWithoutShowman || Settings.Model.AutomaticGame)
         {
             Next_Executed();
         }
@@ -1720,6 +1729,10 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
 
         LocalInfo.TStage = TableStage.Sign;
         _buttonManager?.TryGetCommandExecutor()?.OnStage("Begin");
+        if (PlayWithoutShowman)
+        {
+            ScheduleHostlessAdvance(1_500);
+        }
     }
 
     internal void OnRoundNames(string[] roundNames) => _roundNames = roundNames;
@@ -1728,6 +1741,10 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
     {
         PresentationController.SetGameThemes(themes);
         LocalInfo.TStage = TableStage.GameThemes;
+        if (PlayWithoutShowman)
+        {
+            ScheduleHostlessAdvance(1_800);
+        }
     }
 
     internal void OnRound(string roundName, QuestionSelectionStrategyType selectionStrategyType)
@@ -1742,6 +1759,10 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
         _nextRound.CanBeExecuted = roundIndex < _roundNames.Length - 1;
 
         _gameLogger.Write("\r\n{0} {1}", Resources.Round, roundName);
+        if (PlayWithoutShowman)
+        {
+            ScheduleHostlessAdvance(1_500);
+        }
     }
 
     public void OnRoundThemes(List<string> roundThemes) => UI.Execute(() =>
@@ -1759,8 +1780,15 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
 
     public void PlayThemes(List<string> roundThemes)
     {
-        _gameActions.ShowThemes(roundThemes.ToArray());
         Continuation = AfterRoundThemes;
+        if (PlayWithoutShowman)
+        {
+            ScheduleHostlessAdvance(1_800);
+        }
+        else
+        {
+            _gameActions.ShowThemes(roundThemes.ToArray());
+        }
     }
 
     public void LoadTable(List<ThemeInfo> table, bool showTable = false) => UI.Execute(() =>
@@ -1820,11 +1848,21 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
             return;
         }
 
+        if (PlayWithoutShowman)
+        {
+            if (Chooser == null || !Players.Contains(Chooser))
+            {
+                Chooser = Players[0];
+            }
+
+            return;
+        }
+
         var minSum = Players.Min(p => p.Sum);
         var playersWithMinSum = Players.Select((p, i) => (p, i)).Where(pair => pair.p.Sum == minSum).ToArray();
         var playersWithMinSumCount = playersWithMinSum.Length;
 
-        if (playersWithMinSumCount == 1 || PlayWithoutShowman)
+        if (playersWithMinSumCount == 1)
         {
             ChooserIndex = playersWithMinSum[0].i;
             return;
@@ -1898,12 +1936,17 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
 
     internal void OnEndRound()
     {
+        CloseHostlessQuestionSelection();
         ClearState();
         StopRoundTimer.Execute(0);
         ActiveRoundCommand = null;
         PresentationController.ClearState();
         LocalInfo.TStage = TableStage.Sign;
         Continuation = null;
+        if (PlayWithoutShowman)
+        {
+            ScheduleHostlessAdvance(1_500);
+        }
     }
 
     private void ClearState()
@@ -2209,6 +2252,7 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
     {
         try
         {
+            CloseHostlessQuestionSelection();
             _answeringHistory.Push(null);
 
             CurrentTheme = LocalInfo.RoundInfo[themeIndex].Name;
@@ -2517,6 +2561,7 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
                 player.IsConnected = true;
 
                 _gameActions.ConnectPlayer(player);
+                SendWebQuestionSelection(player);
                 if (HostlessAppealsOpen)
                 {
                     UpdateWebAppeals();
@@ -2534,6 +2579,7 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
                 player.IsConnected = true;
 
                 _gameActions.ConnectPlayer(player);
+                SendWebQuestionSelection(player);
                 if (HostlessAppealsOpen)
                 {
                     UpdateWebAppeals();
@@ -2569,6 +2615,10 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
         var playerIndex = Players.IndexOf(player);
         Players.Remove(player);
         PresentationController.RemovePlayer(playerIndex);
+        if (PlayWithoutShowman && ReferenceEquals(player, Chooser))
+        {
+            Chooser = Players.FirstOrDefault();
+        }
 
         _buttonManager?.OnPlayersChanged();
     }

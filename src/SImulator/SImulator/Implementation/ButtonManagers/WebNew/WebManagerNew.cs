@@ -141,6 +141,12 @@ public sealed class WebManagerNew(WebApplication webApplication, IGameRepository
         var context = webApplication.Services.GetRequiredService<IHubContext<ButtonHubNew, IButtonClient>>();
         context.Clients.Client(connectionId).HostlessAppeals(JsonSerializer.Serialize(appeals, JsonSerializerOptions.Web));
     }
+
+    public void SetQuestionSelection(string connectionId, WebQuestionSelection? selection)
+    {
+        var context = webApplication.Services.GetRequiredService<IHubContext<ButtonHubNew, IButtonClient>>();
+        context.Clients.Client(connectionId).HostlessQuestionSelection(JsonSerializer.Serialize(selection, JsonSerializerOptions.Web));
+    }
 }
 
 internal sealed class GameRepository(IButtonManagerListener listener, IPlatformService platformService) : IGameRepository
@@ -206,4 +212,8 @@ internal sealed class GameRepository(IButtonManagerListener listener, IPlatformS
 
     public Task<bool> TryAppealAsync(string connectionId, Guid assessmentId) =>
         UI.ExecuteAsync(() => listener.TryAppeal(connectionId, assessmentId), exc => platformService.ShowMessage(exc.Message));
+
+    public Task<bool> TrySelectQuestionAsync(string connectionId, int selectionId, int themeIndex, int questionIndex) =>
+        UI.ExecuteAsync(() => listener.TrySelectQuestion(connectionId, selectionId, themeIndex, questionIndex),
+            exc => platformService.ShowMessage(exc.Message));
 }

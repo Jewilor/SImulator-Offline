@@ -17,12 +17,10 @@ public sealed partial class GameViewModel
     private readonly SimpleCommand _buzzWithoutShowman;
     private readonly Queue<PlayerInfo> _hostlessParticipants = new();
     private readonly List<(PlayerInfo Player, string Answer)> _hostlessDirectAnswers = new();
-    private readonly Queue<(PlayerInfo Player, string Answer)> _hostlessReviews = new();
     private PlayerInfo? _hostlessAnswerer;
     private PlayerInfo? _hostlessStaker;
     private bool _hostlessAnswerRevealed;
     private bool _hostlessDirect;
-    private bool _hostlessGroupReview;
     private int? _hostlessNumericDeviation;
     internal string[] HostlessWrongAnswers { get; set; } = [];
     internal string HostlessQuestionText { get; set; } = "";
@@ -38,8 +36,79 @@ public sealed partial class GameViewModel
     private int? _hostlessMediaGeneration;
 
     private const int HostlessAppealWindowMs = 15_000;
+    private long _hostlessAppealDeadline;
+    private int _webQuestionSelectionId;
+    private WebQuestionSelection? HostlessQuestionSelection { get; set; }
 
-    private void ScheduleHostlessAdvance(int delayMs)
+    internal void OpenHostlessQuestionSelection(IReadOnlyCollection<(int, int)> options)
+    {
+        var available = options.ToHashSet();
+        var themes = LocalInfo.RoundInfo.Select((theme, themeIndex) => new WebQuestionTheme(
+            theme.Name, theme.Questions.Select((question, questionIndex) =>
+                available.Contains((themeIndex, questionIndex)) ? (int?)question.Price : null).ToArray())).ToArray();
+
+        HostlessQuestionSelection = new(++_webQuestionSelectionId, themes);
+        UpdateWebQuestionSelection();
+    }
+
+    private void CloseHostlessQuestionSelection()
+    {
+        if (HostlessQuestionSelection == null)
+        {
+            return;
+        }
+
+        HostlessQuestionSelection = null;
+        PresentationController.SelectionCallback = null;
+        UpdateWebQuestionSelection();
+    }
+
+    private void UpdateWebQuestionSelection()
+    {
+        if (!PlayWithoutShowman)
+        {
+            return;
+        }
+
+        foreach (var player in Players)
+        {
+            SendWebQuestionSelection(player);
+        }
+    }
+
+    private void SendWebQuestionSelection(PlayerInfo player)
+    {
+        if (PlayWithoutShowman && player.IsConnected && player.Id is { } connectionId)
+        {
+            _buttonManager?.TryGetCommandExecutor()?.SetQuestionSelection(connectionId,
+                ReferenceEquals(player, Chooser) ? HostlessQuestionSelection : null);
+        }
+    }
+
+    /// <summary>
+    /// Accepts a question selection from the player whose turn it is.
+    /// </summary>
+    public bool TrySelectQuestion(string connectionId, int selectionId, int themeIndex, int questionIndex)
+    {
+        if (!PlayWithoutShowman || IsPaused || _isDisposed || Chooser is not { IsConnected: true } chooser ||
+            chooser.Id != connectionId || HostlessQuestionSelection is not { } selection || selection.Id != selectionId ||
+            themeIndex < 0 || themeIndex >= selection.Themes.Length)
+        {
+            return false;
+        }
+
+        var prices = selection.Themes[themeIndex].Prices;
+        if (questionIndex < 0 || questionIndex >= prices.Length || prices[questionIndex] == null ||
+            PresentationController.SelectionCallback is not { } select)
+        {
+            return false;
+        }
+
+        select(themeIndex, questionIndex);
+        return HostlessQuestionSelection != selection;
+    }
+
+    internal void ScheduleHostlessAdvance(int delayMs)
     {
         _hostlessMediaGeneration = null;
         _gameActions.ScheduleHostlessAdvance(delayMs, ++_hostlessAdvanceGeneration);
@@ -188,8 +257,6 @@ public sealed partial class GameViewModel
 
     internal void SetHostlessNumericAnswer(int deviation) => _hostlessNumericDeviation = deviation;
 
-    internal void SetHostlessGroupReview() => _hostlessGroupReview = true;
-
     private int ApplyScore(PlayerInfo player, bool right, decimal factor = 1m)
     {
         var amount = IsCommonPrice ? (right ? Price : NegativePrice ?? Price) : player.Stake;
@@ -244,11 +311,8 @@ public sealed partial class GameViewModel
         HostlessAnswerRevealed = false;
         _hostlessParticipants.Clear();
         _hostlessDirectAnswers.Clear();
-        _hostlessReviews.Clear();
-        ShowHostlessReview();
         _hostlessDirect = false;
         _hostlessNumericDeviation = null;
-        _hostlessGroupReview = false;
         HostlessWrongAnswers = [];
         HostlessQuestionText = "";
         _hostlessDisplayedText.Clear();
@@ -259,6 +323,8 @@ public sealed partial class GameViewModel
         OnPropertyChanged(nameof(HostlessAppealsOpen));
         _appeal = null;
         _pendingAppeals.Clear();
+        _hostlessAppealDeadline = 0;
+        ShowHostlessReview();
         if (appealsWereOpen)
         {
             UpdateWebAppeals();
@@ -309,10 +375,15 @@ public sealed partial class GameViewModel
             CheckingHostlessAnswer = true;
             foreach (var (answerer, answer) in _hostlessDirectAnswers.ToArray())
             {
-                await ScoreHostlessAnswerAsync(answerer, answer);
+                var verdict = await ScoreHostlessAnswerAsync(answerer, answer);
                 if (_answerModelCancellation.IsCancellationRequested)
                 {
                     return;
+                }
+
+                if (!QuestionForAll && verdict > 0)
+                {
+                    Chooser = answerer;
                 }
             }
 
@@ -395,7 +466,7 @@ public sealed partial class GameViewModel
         }
 
         CheckingHostlessAnswer = false;
-        if (right is > 0)
+        if (right > 0)
         {
             Chooser = player;
             State = QuestionState.Normal;
@@ -411,7 +482,7 @@ public sealed partial class GameViewModel
         }
     }
 
-    private async Task<decimal?> ScoreHostlessAnswerAsync(PlayerInfo player, string answer)
+    private async Task<decimal> ScoreHostlessAnswerAsync(PlayerInfo player, string answer)
     {
         if (string.IsNullOrWhiteSpace(answer))
         {
@@ -426,7 +497,7 @@ public sealed partial class GameViewModel
             ? string.Join("\n", _hostlessDisplayedText.Distinct())
             : HostlessQuestionText;
 
-        if (!_hostlessGroupReview && _hostlessNumericDeviation == null && LocalInfo.LayoutMode != LayoutMode.AnswerOptions)
+        if (_hostlessNumericDeviation == null && LocalInfo.LayoutMode != LayoutMode.AnswerOptions)
         {
             var compoundScore = HostlessScoringRubric.GradeCompoundKey(question, HostlessNotes, answer, QuestionAnswers, HostlessWrongAnswers);
 
@@ -434,45 +505,35 @@ public sealed partial class GameViewModel
             {
                 factor = compoundScore;
             }
-            else if (basicVerdict != true && Settings.Model.UseLocalAnswerModel &&
+            else if (basicVerdict != true && !HostlessTextAnswerChecker.IsListedWrong(answer, HostlessWrongAnswers) &&
+                Settings.Model.UseLocalAnswerModel && _localAnswerModel is { } model &&
                 (!string.IsNullOrWhiteSpace(question) || QuestionAnswers.Any(key => !string.IsNullOrWhiteSpace(key))))
             {
                 var rubric = HostlessScoringRubric.Read(question, HostlessNotes);
-                factor = _localAnswerModel == null ? null : await _localAnswerModel.GradeAsync(
-                    question, QuestionAnswers, HostlessWrongAnswers, HostlessNotes, rubric, answer, _answerModelCancellation.Token);
+                factor = await model.GradeAsync(
+                    question, QuestionAnswers, HostlessWrongAnswers, HostlessNotes, rubric, answer, _answerModelCancellation.Token)
+                    ?? factor;
 
-                if (!_answerModelCancellation.IsCancellationRequested && (_localAnswerModel == null || _localAnswerModel.LastFailure is { }))
+                if (!_answerModelCancellation.IsCancellationRequested && model.LastFailure is { } failure)
                 {
-                    _gameLogger.Write("Local answer model: {0}", _localAnswerModel?.LastFailure ?? "unavailable");
+                    _gameLogger.Write("Local answer model: {0}", failure);
                 }
             }
         }
 
         if (_answerModelCancellation.IsCancellationRequested)
         {
-            return null;
+            return 0m;
         }
 
-        if (factor.HasValue)
-        {
-            var points = ApplyScore(player, factor > 0, factor.Value);
-            HostlessAssessments.Add(new(player, answer, factor.Value, points));
-        }
-        else
-        {
-            _hostlessReviews.Enqueue((player, answer));
-        }
-
-        return factor;
+        var finalFactor = factor ?? -1m;
+        var points = ApplyScore(player, finalFactor > 0, finalFactor);
+        HostlessAssessments.Add(new(player, answer, finalFactor, points));
+        return finalFactor;
     }
 
     private bool? JudgeHostlessAnswer(string answer)
     {
-        if (_hostlessGroupReview)
-        {
-            return null;
-        }
-
         var keys = QuestionAnswers.Where(key => !string.IsNullOrWhiteSpace(key)).ToArray();
 
         if (LocalInfo.LayoutMode == LayoutMode.AnswerOptions)
@@ -568,9 +629,8 @@ public sealed partial class GameViewModel
             return;
         }
 
-        var hasReview = _hostlessReviews.TryPeek(out var review);
-        HostlessReviewPlayer = hasReview ? review.Player : null;
-        HostlessReviewAnswer = hasReview ? review.Answer : "";
+        HostlessReviewPlayer = null;
+        HostlessReviewAnswer = "";
         OnPropertyChanged(nameof(HostlessReviewPlayer));
         OnPropertyChanged(nameof(HostlessReviewAnswer));
     }
@@ -645,50 +705,31 @@ public sealed partial class GameViewModel
 
     private void ResolveHostlessReview(decimal factor)
     {
-        if (_appeal is { } appeal)
-        {
-            _appeal = null;
-            appeal.Player.Sum -= appeal.Points;
-            if (appeal.Factor > 0)
-            {
-                appeal.Player.Right--;
-            }
-            else
-            {
-                appeal.Player.Wrong--;
-            }
-
-            ApplyScore(appeal.Player, factor > 0, factor);
-            HostlessAssessments.Remove(appeal);
-            ShowHostlessReview();
-            UpdateWebAppeals();
-            ResumeAfterHostlessReview();
-            return;
-        }
-
-        if (HostlessReviewPlayer == null || !_hostlessReviews.TryDequeue(out var review))
+        if (_appeal is not { } appeal)
         {
             return;
         }
 
-        var points = ApplyScore(review.Player, factor > 0, factor);
-        HostlessAssessments.Add(new(review.Player, review.Answer, factor, points));
-
-        if (factor > 0 && !_hostlessDirect)
+        _appeal = null;
+        appeal.Player.Sum -= appeal.Points;
+        if (appeal.Factor > 0)
         {
-            Chooser = review.Player;
+            appeal.Player.Right--;
+        }
+        else
+        {
+            appeal.Player.Wrong--;
         }
 
+        ApplyScore(appeal.Player, factor > 0, factor);
+        HostlessAssessments.Remove(appeal);
         ShowHostlessReview();
         UpdateWebAppeals();
-        ResumeAfterHostlessReview();
-    }
 
-    private void ResumeAfterHostlessReview()
-    {
         if (HostlessReviewPlayer == null)
         {
-            ScheduleHostlessAdvance(HostlessAssessments.Count > 0 ? HostlessAppealWindowMs : 100);
+            var remaining = HostlessAssessments.Count > 0 ? _hostlessAppealDeadline - Environment.TickCount64 : 0;
+            ScheduleHostlessAdvance((int)Math.Clamp(remaining, 100, HostlessAppealWindowMs));
         }
     }
 }

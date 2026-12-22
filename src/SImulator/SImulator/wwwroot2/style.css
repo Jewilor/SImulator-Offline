@@ -30,3 +30,60 @@ button.join:nth-child(1), button.join:nth-child(3) {
 .gameInfoBlock .gameInfoBlock__header {
 	flex: initial !important;
 }
+#hostless-question-selection {
+    position: fixed;
+    z-index: 9999;
+    top: 1rem;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(94vw, 52rem);
+    max-height: 82dvh;
+    box-sizing: border-box;
+    overflow: auto;
+    padding: 1rem;
+    border: 1px solid #536a9d;
+    border-radius: 0.8rem;
+    background: #18243d;
+    color: #fff;
+    font: 1rem system-ui, sans-serif;
+}
+
+#hostless-question-selection h2 {
+    margin: 0 0 0.75rem;
+    font-size: 1.25rem;
+}
+
+#hostless-question-selection table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0.25rem;
+}
+
+#hostless-question-selection th {
+    min-width: 6rem;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+#hostless-question-selection button {
+    min-width: 2.4rem;
+    min-height: 2.75rem;
+    border: 1px solid #5372a6;
+    border-radius: 0.35rem;
+    background: #284570;
+    color: #fff;
+    font: inherit;
+    cursor: pointer;
+}
+
+#hostless-question-selection button:focus-visible {
+    outline: 2px solid #bfd6ff;
+}
+
+#hostless-question-selection button:disabled {
+    opacity: 0.55;
+}
+
+#hostless-question-selection p:empty {
+    display: none;
+}

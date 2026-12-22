@@ -12,6 +12,8 @@ public interface IButtonClient
 
     Task HostlessAppeals(string entries);
 
+    Task HostlessQuestionSelection(string selection);
+
     /// <summary>
     /// Forces client to disconnect from game (client has been kicked).
     /// </summary>

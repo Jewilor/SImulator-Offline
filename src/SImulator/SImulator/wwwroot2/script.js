@@ -48,6 +48,69 @@ globalThis.siHostlessAppeals = {
     }
 };
 
+globalThis.siHostlessQuestionSelection = {
+    receive(payload, selectQuestion) {
+        this.clear();
+        const selection = JSON.parse(payload);
+        if (!selection) {
+            return;
+        }
+
+        const panel = document.createElement("section");
+        panel.id = "hostless-question-selection";
+        panel.setAttribute("aria-label", "Выбор вопроса");
+        const title = document.createElement("h2");
+        title.textContent = "Выберите вопрос";
+        const table = document.createElement("table");
+        table.setAttribute("aria-label", "Темы и стоимость вопросов");
+        const status = document.createElement("p");
+        status.setAttribute("role", "status");
+        const buttons = [];
+
+        selection.themes.forEach((theme, themeIndex) => {
+            const row = table.insertRow();
+            const label = document.createElement("th");
+            label.scope = "row";
+            label.textContent = theme.name;
+            row.append(label);
+            theme.prices.forEach((price, questionIndex) => {
+                const cell = row.insertCell();
+                if (price === null) {
+                    return;
+                }
+
+                const button = document.createElement("button");
+                button.type = "button";
+                button.textContent = price;
+                button.setAttribute("aria-label", `${theme.name}, ${price}`);
+                button.addEventListener("click", async () => {
+                    buttons.forEach(item => { item.disabled = true; });
+                    status.textContent = "";
+                    try {
+                        if (await selectQuestion(selection.id, themeIndex, questionIndex)) {
+                            panel.remove();
+                            return;
+                        }
+                        status.textContent = "Выбор сейчас недоступен.";
+                    } catch {
+                        status.textContent = "Нет связи с игрой. Попробуйте ещё раз.";
+                    }
+                    buttons.forEach(item => { item.disabled = false; });
+                });
+                buttons.push(button);
+                cell.append(button);
+            });
+        });
+
+        panel.append(title, table, status);
+        document.body.append(panel);
+    },
+
+    clear() {
+        document.getElementById("hostless-question-selection")?.remove();
+    }
+};
+
 try {
     sigame.run('reactHost');
 } catch (e) {

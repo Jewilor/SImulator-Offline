@@ -8,9 +8,9 @@ using Utils.Timers;
 
 namespace SImulator.ViewModel.Tests;
 
-internal sealed class TestPlatformManager : PlatformManager, IPlatformService
+internal sealed class TestPlatformManager(TestButtonManagerFactory? buttonFactory = null) : PlatformManager, IPlatformService
 {
-    public ButtonManagerFactory ButtonManagerFactory { get; } = new TestButtonManagerFactory();
+    public ButtonManagerFactory ButtonManagerFactory { get; } = buttonFactory ?? new TestButtonManagerFactory();
 
     public override IPresentationController CreatePresentationController(
         IDisplayDescriptor displayDescriptor,

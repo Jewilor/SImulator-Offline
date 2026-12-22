@@ -1,5 +1,6 @@
 using NUnit.Framework;
 using SImulator.ViewModel.Model;
+using SImulator.ViewModel.Core;
 using SImulator.ViewModel.PlatformSpecific;
 using SIPackages;
 using SIPackages.Core;
@@ -82,7 +83,7 @@ public sealed class HostlessGameTests
     }
 
     [Test]
-    public async Task QuestionWithoutKey_CollectsAVerdictAfterTheAnswerIsRevealed()
+    public async Task QuestionWithoutKey_AppliesPenaltyAndAllowsAppealWithoutRequiringReview()
     {
         var question = CreateQuestion();
         question.Parameters[QuestionParameterNames.Answer] = TextContent("An answer shown by the package");
@@ -92,14 +93,58 @@ public sealed class HostlessGameTests
         Assert.That(game.OnPlayerPressed(game.Players[0]), Is.True);
         Submit(game, "A submitted answer");
         Assert.That(game.HostlessAnswerRevealed, Is.False);
-        Assert.That(game.Players[0].Sum, Is.Zero);
+        Assert.That(game.Players[0].Sum, Is.EqualTo(-100));
 
-        await AdvanceUntilAsync(game, () => game.HostlessReviewPlayer != null);
-        Assert.That(game.HostlessAnswerRevealed, Is.True);
+        await AdvanceUntilAsync(game, () => game.HostlessAppealsOpen);
+        Assert.That(game.HostlessReviewPlayer, Is.Null);
+        game.AppealHostlessAnswer.Execute(game.HostlessAssessments.Single());
         Assert.That(game.HostlessReviewAnswer, Is.EqualTo("A submitted answer"));
         game.ScoreReviewedAnswer.Execute("right");
         game.ScoreReviewedAnswer.Execute("right");
         Assert.That(game.Players[0].Sum, Is.EqualTo(100));
+    }
+
+    [Test]
+    public async Task WebQuestionSelection_HandsTheNextQuestionToTheCorrectPlayer()
+    {
+        var firstQuestion = CreateQuestion();
+        firstQuestion.Right.Add("Correct");
+        var secondQuestion = CreateQuestion();
+        secondQuestion.Price = 200;
+        var buttons = new TestButtonManagerFactory();
+        await using var game = await StartAsync(new GeneratedPackage(firstQuestion, secondQuestion), buttons: buttons);
+        var first = game.Players[0];
+        var second = game.Players[1];
+        Assert.That(game.TryConnectPlayer(first.Name, "phone-1"), Is.True);
+        Assert.That(game.TryConnectPlayer(second.Name, "phone-2"), Is.True);
+
+        await WaitUntilAsync(() => buttons.Selections.ContainsKey("phone-1"));
+        var selection = buttons.Selections["phone-1"];
+        Assert.That(buttons.Selections.ContainsKey("phone-2"), Is.False);
+        Assert.That(selection.Themes[0].Prices, Is.EqualTo(new int?[] { 100, 200 }));
+        Assert.That(game.TrySelectQuestion("phone-2", selection.Id, 0, 0), Is.False);
+        Assert.That(game.TrySelectQuestion("phone-1", selection.Id, 0, 2), Is.False);
+        Assert.That(game.TrySelectQuestion("phone-1", selection.Id, 0, 0), Is.True);
+        Assert.That(game.TrySelectQuestion("phone-1", selection.Id, 0, 1), Is.False);
+
+        await WaitUntilAsync(() => game.HostlessCanBuzz);
+        game.OnPlayerPressed(first.Name);
+        game.OnPlayerAnswered(first.Name, "Incorrect", false);
+        Assert.That(first.Sum, Is.EqualTo(-100));
+        Assert.That(game.HostlessCanBuzz, Is.True);
+        game.OnPlayerPressed(second.Name);
+        game.OnPlayerAnswered(second.Name, "Correct", false);
+        Assert.That(second.Sum, Is.EqualTo(100));
+
+        await WaitUntilAsync(() => buttons.Selections.ContainsKey("phone-2"), timeoutMs: 23_000);
+        var next = buttons.Selections["phone-2"];
+        Assert.That(buttons.Selections.ContainsKey("phone-1"), Is.False);
+        Assert.That(game.HostlessReviewPlayer, Is.Null);
+        Assert.That(next.Themes[0].Prices, Is.EqualTo(new int?[] { null, 200 }));
+        Assert.That(game.TrySelectQuestion("phone-2", selection.Id, 0, 1), Is.False);
+        Assert.That(game.TrySelectQuestion("phone-1", next.Id, 0, 1), Is.False);
+        Assert.That(game.TrySelectQuestion("phone-2", next.Id, 0, 0), Is.False);
+        Assert.That(game.TrySelectQuestion("phone-2", next.Id, 0, 1), Is.True);
     }
 
     [Test]
@@ -158,14 +203,16 @@ public sealed class HostlessGameTests
         Assert.That(game.Players[1].Sum, Is.EqualTo(50));
     }
 
-    private static async Task<GameViewModel> StartAsync(IPackageSource source, bool subtractOnWrong = true)
+    private static async Task<GameViewModel> StartAsync(
+        IPackageSource source, bool subtractOnWrong = true, TestButtonManagerFactory? buttons = null)
     {
-        var platform = new TestPlatformManager();
+        var platform = new TestPlatformManager(buttons);
         PlatformManager.Instance = platform;
         var main = new MainViewModel(new AppSettings
         {
             PlayWithoutShowman = true,
             PlayerCount = 2,
+            UsePlayersKeys = buttons == null ? PlayerKeysModes.None : PlayerKeysModes.WebNew,
             SubstractOnWrong = subtractOnWrong,
             ThinkingTime = 30,
             PlaySounds = false
@@ -287,9 +334,10 @@ public sealed class HostlessGameTests
         Assert.That(reachedStage(), Is.True, "The game did not reach the expected stage.");
     }
 
-    private static async Task WaitUntilAsync(Func<bool> reachedStage)
+    private static async Task WaitUntilAsync(Func<bool> reachedStage, int timeoutMs = 8_000)
     {
-        for (var attempt = 0; attempt < 160 && !reachedStage(); attempt++)
+        var deadline = Environment.TickCount64 + timeoutMs;
+        while (Environment.TickCount64 < deadline && !reachedStage())
         {
             await Task.Delay(50);
         }

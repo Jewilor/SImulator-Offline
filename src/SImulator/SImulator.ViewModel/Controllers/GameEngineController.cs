@@ -464,6 +464,10 @@ internal sealed class GameEngineController : IQuestionEnginePlayHandler, ISIEngi
         PresentationController.SetRoundTable();
         PresentationController.AskToSelectQuestion();
         GameViewModel.LocalInfo.TStage = TableStage.RoundTable;
+        if (GameViewModel.PlayWithoutShowman)
+        {
+            GameViewModel.OpenHostlessQuestionSelection(options);
+        }
     }
 
     public void AskForThemeSelection(IReadOnlyCollection<int> options, Action<int> selectCallback) => selectCallback(options.Min());
@@ -520,7 +524,10 @@ internal sealed class GameEngineController : IQuestionEnginePlayHandler, ISIEngi
 
     public void OnRoundSkip(QuestionSelectionStrategyType strategyType)
     {
-        
+        if (GameViewModel.PlayWithoutShowman)
+        {
+            GameViewModel.ScheduleHostlessAdvance(100);
+        }
     }
 
     public void OnQuestionRestored(int themeIndex, int questionIndex, int price)
@@ -554,17 +561,9 @@ internal sealed class GameEngineController : IQuestionEnginePlayHandler, ISIEngi
         return false;
     }
 
-    public bool OnPointAnswerType(double deviation)
-    {
-        GameViewModel.SetHostlessGroupReview();
-        return false;
-    }
+    public bool OnPointAnswerType(double deviation) => false;
 
-    public bool OnClientAnswerType()
-    {
-        GameViewModel.SetHostlessGroupReview();
-        return false;
-    }
+    public bool OnClientAnswerType() => false;
 
     public void OnUnsupportedQuestion() { }
 }
