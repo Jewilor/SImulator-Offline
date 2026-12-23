@@ -6,7 +6,7 @@
 
 [Скачать полную офлайн-сборку для Windows x64](https://github.com/Jewilor/SImulator-Offline/releases/download/v3.5.0-offline.8/SImulator-Offline-v8.rar). Распакуйте весь архив в новую папку и запустите `SImulator.exe`. При переходе со старой сборки обновите страницу веб-кнопок на телефонах.
 
-В архиве есть среда .NET, llama.cpp, Qwen3‑VL‑2B с компонентом обработки изображений и проверочный пак `Packs\1.siq`.
+Архив содержит всё для запуска без интернета, включая среду .NET, llama.cpp, Qwen3‑VL‑2B с компонентом обработки изображений, офлайн-установщик WebView2 и проверочный пак `Packs\1.siq`.
 
 Держите папки `answer-model`, `webtable` и `wwwroot2` рядом с `SImulator.exe`. В `answer-model` должны быть `qwen.gguf`, `mmproj.gguf` и `llama-server.exe`. Если на Windows ещё нет WebView2 Runtime, запустите приложенный `OfflinePrerequisites\MicrosoftEdgeWebView2RuntimeInstallerX64.exe`. Он устанавливается без интернета. [Офлайн-установка WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution#offline-deployment)
 
@@ -49,7 +49,7 @@
 
 ## Быстрая проверка на готовом паке
 
-Скачайте [тестовый пак 1.siq](https://raw.githubusercontent.com/Jewilor/SImulator-Offline/v3.5.0-offline.2/test/SImulator/SImulator.ViewModel.Tests/Resources/1.siq). Для проверки веб-оспаривания подключите двух игроков.
+Выберите `Packs\1.siq` из распакованного архива. Для проверки веб-оспаривания подключите двух игроков.
 
 1. Запустите пак с включённой Qwen. На телефоне первого игрока выберите **СВОЯ ИГРА → 100** в первом раунде.
 2. Первый игрок нажимает кнопку и вводит `Это была телепередача «Игры разума».`. Ожидаемый результат — **+100**. Во время работы модели в окне SImulator появляется **Проверяем ответ…**.
