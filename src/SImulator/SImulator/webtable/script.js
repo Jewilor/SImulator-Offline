@@ -1,8 +1,12 @@
 let mediaToTrack;
 let trackedMedia;
+let readyTimer;
+const boardLoadId = Date.now().toString(36) + Math.random().toString(36).slice(2);
 
 window.chrome.webview.addEventListener('message', ({ data }) => {
-    if (data?.type === 'trackMediaCompletion') {
+    if (data?.type === 'hostReady' && data.id === boardLoadId) {
+        clearInterval(readyTimer);
+    } else if (data?.type === 'trackMediaCompletion') {
         mediaToTrack = data.contentType;
         trackedMedia = undefined;
     } else if (data?.type === 'content' && mediaToTrack) {
@@ -54,7 +58,9 @@ try {
         mediaLoaded: function () { }
     });
 
-    window.chrome.webview.postMessage({ type: 'loaded' });
+    const announceReady = () => window.chrome.webview.postMessage({ type: 'loaded', id: boardLoadId });
+    readyTimer = setInterval(announceReady, 750);
+    announceReady();
 } catch (e) {
     window.chrome.webview.postMessage({ type: 'loadError', error: e });
 }

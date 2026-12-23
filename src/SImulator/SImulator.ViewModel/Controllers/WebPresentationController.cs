@@ -28,6 +28,7 @@ public sealed class WebPresentationController : IPresentationController, IWebInt
     private readonly TaskCompletionSource _loadTSC = new();
 
     private Action? _onLoad;
+    private string? _boardLoadId;
 
     public Uri Source { get; } = new($"file:///{AppDomain.CurrentDomain.BaseDirectory}webtable/index.html");
 
@@ -662,13 +663,16 @@ public sealed class WebPresentationController : IPresentationController, IWebInt
         switch (type)
         {
             case "loaded":
-                if (!_loadTSC.Task.IsCompleted)
+                var loadId = data.TryGetValue("id", out var id) ? id.GetString() : null;
+                if (loadId == null || loadId != _boardLoadId)
                 {
-                    _loadTSC.SetResult();
+                    _boardLoadId = loadId;
+                    _onLoad?.Invoke();
+                    InitInternal();
+                    _loadTSC.TrySetResult();
                 }
 
-                _onLoad?.Invoke();
-                InitInternal();
+                SendMessageCore(new { Type = "hostReady", Id = loadId });
                 break;
 
             case "loadError":
