@@ -29,8 +29,9 @@ globalThis.siHostlessAppeals = {
                 button.disabled = true;
                 this.showStatus("Проверяем оспаривание…");
                 try {
-                    const result = await requestAppeal(entry.id);
-                    this.showStatus(result ?? "Оспаривание закрыто");
+                    if (!(await requestAppeal(entry.id))) {
+                        this.showStatus("Оспаривание закрыто");
+                    }
                 } catch {
                     button.disabled = false;
                     this.showStatus("Не удалось проверить оспаривание");

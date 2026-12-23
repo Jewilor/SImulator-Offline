@@ -26,7 +26,7 @@ public interface IGameRepository
 
     void OnPlayerStake(string playerName, int stake);
 
-    Task<string?> TryAppealAsync(string connectionId, Guid assessmentId);
+    Task<bool> TryAppealAsync(string connectionId, Guid assessmentId, Func<string, Task> sendResult);
 
     Task<bool> TrySelectQuestionAsync(string connectionId, int selectionId, int themeIndex, int questionIndex);
 }

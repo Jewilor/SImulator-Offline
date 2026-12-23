@@ -210,11 +210,32 @@ internal sealed class GameRepository(IButtonManagerListener listener, IPlatformS
         () => listener.OnPlayerStake(playerName, stake),
         exc => platformService.ShowMessage(exc.Message));
 
-    public async Task<string?> TryAppealAsync(string connectionId, Guid assessmentId)
+    public async Task<bool> TryAppealAsync(string connectionId, Guid assessmentId, Func<string, Task> sendResult)
     {
         var review = await UI.ExecuteAsync(() => listener.TryAppealAsync(connectionId, assessmentId),
             exc => platformService.ShowMessage(exc.Message));
-        return review == null ? null : await review;
+        if (review == null || (review.IsCompletedSuccessfully && review.Result == null))
+        {
+            return false;
+        }
+
+        _ = SendAppealResultAsync(review, sendResult);
+        return true;
+    }
+
+    private static async Task SendAppealResultAsync(Task<string?> review, Func<string, Task> sendResult)
+    {
+        try
+        {
+            if (await review is { } result)
+            {
+                await sendResult(result);
+            }
+        }
+        catch (Exception exception)
+        {
+            System.Diagnostics.Trace.TraceError(exception.ToString());
+        }
     }
 
     public Task<bool> TrySelectQuestionAsync(string connectionId, int selectionId, int themeIndex, int questionIndex) =>

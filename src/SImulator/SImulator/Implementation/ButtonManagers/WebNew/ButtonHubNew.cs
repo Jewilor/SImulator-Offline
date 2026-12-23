@@ -5,7 +5,7 @@ namespace SImulator.Implementation.ButtonManagers.WebNew;
 /// <summary>
 /// Provides a SignalR Hub for web clients.
 /// </summary>
-public sealed class ButtonHubNew(IGameRepository gameRepository) : Hub<IButtonClient>
+public sealed class ButtonHubNew(IGameRepository gameRepository, IHubContext<ButtonHubNew, IButtonClient> hubContext) : Hub<IButtonClient>
 {
     internal const string SubscribersGroup = "#subscribers";
 
@@ -114,10 +114,10 @@ public sealed class ButtonHubNew(IGameRepository gameRepository) : Hub<IButtonCl
         Clients.Caller.Receive(message);
     }
 
-    public Task<string?> RequestAppeal(string assessmentId) =>
+    public Task<bool> RequestAppeal(string assessmentId) =>
         Context.Items.ContainsKey("userName") && System.Guid.TryParse(assessmentId, out var id)
-            ? gameRepository.TryAppealAsync(Context.ConnectionId, id)
-            : Task.FromResult<string?>(null);
+            ? gameRepository.TryAppealAsync(Context.ConnectionId, id, hubContext.Clients.Client(Context.ConnectionId).HostlessAppealResult)
+            : Task.FromResult(false);
 
     public Task<bool> SelectHostlessQuestion(int selectionId, int themeIndex, int questionIndex) =>
         Context.Items.ContainsKey("userName")
