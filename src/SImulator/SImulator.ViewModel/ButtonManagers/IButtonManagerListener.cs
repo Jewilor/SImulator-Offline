@@ -36,7 +36,7 @@ public interface IButtonManagerListener
 
     void OnPlayerStake(string playerName, int stake) { }
 
-    bool TryAppeal(string connectionId, Guid assessmentId) => false;
+    Task<string?> TryAppealAsync(string connectionId, Guid assessmentId) => Task.FromResult<string?>(null);
 
     bool TrySelectQuestion(string connectionId, int selectionId, int themeIndex, int questionIndex) => false;
 }

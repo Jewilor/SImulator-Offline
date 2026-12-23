@@ -35,20 +35,32 @@ internal static class HostlessScoringRubric
         return NotesRule.IsMatch(notes) ? notes : null;
     }
 
-    internal static decimal? GradeCompoundKey(string question, string notes, string answer, string[] keys, string[] wrong)
+    internal static decimal? GradeCompoundKey(string question, string notes, string answer, string[] keys, string[] wrong, bool allowTypos)
     {
         if (!ShortRule.IsMatch(question + "\n" + notes))
         {
             return null;
         }
 
-        var pairs = keys.Select(key => Regex.Split(key, Dash)).Where(parts => parts.Length == 2).ToArray();
+        var pairs = GetCompoundKeys(keys);
 
-        if (HostlessTextAnswerChecker.IsRight(answer, pairs.Select(parts => parts[0]), wrong) == true)
+        bool Matches(IEnumerable<string> alternatives) => allowTypos
+            ? HostlessTextAnswerChecker.IsRight(answer, alternatives, wrong) == true
+            : HostlessTextAnswerChecker.IsExact(answer, alternatives);
+
+        if (Matches(pairs.Select(parts => parts[0])))
         {
             return 1m;
         }
 
-        return HostlessTextAnswerChecker.IsRight(answer, pairs.Select(parts => parts[1]), wrong) == true ? 0.5m : null;
+        return Matches(pairs.Select(parts => parts[1])) ? 0.5m : null;
     }
+
+    internal static string[] GetCompoundReferences(string question, string notes, string[] keys, decimal factor) =>
+        ShortRule.IsMatch(question + "\n" + notes)
+            ? GetCompoundKeys(keys).Select(parts => parts[factor == 0.5m ? 1 : 0]).ToArray()
+            : [];
+
+    private static string[][] GetCompoundKeys(string[] keys) =>
+        keys.Select(key => Regex.Split(key, Dash)).Where(parts => parts.Length == 2).ToArray();
 }

@@ -114,10 +114,10 @@ public sealed class ButtonHubNew(IGameRepository gameRepository) : Hub<IButtonCl
         Clients.Caller.Receive(message);
     }
 
-    public Task<bool> RequestAppeal(string assessmentId) =>
+    public Task<string?> RequestAppeal(string assessmentId) =>
         Context.Items.ContainsKey("userName") && System.Guid.TryParse(assessmentId, out var id)
             ? gameRepository.TryAppealAsync(Context.ConnectionId, id)
-            : Task.FromResult(false);
+            : Task.FromResult<string?>(null);
 
     public Task<bool> SelectHostlessQuestion(int selectionId, int themeIndex, int questionIndex) =>
         Context.Items.ContainsKey("userName")

@@ -5,6 +5,9 @@ internal static class HostlessTextAnswerChecker
     internal static bool IsListedWrong(string answer, IEnumerable<string> wrongAnswers) =>
         wrongAnswers.Select(Normalize).Contains(Normalize(answer), StringComparer.Ordinal);
 
+    internal static bool IsExact(string answer, IEnumerable<string> answers) =>
+        answers.Select(Normalize).Contains(Normalize(answer), StringComparer.Ordinal);
+
     internal static bool? IsRight(string answer, IEnumerable<string> rightAnswers, IEnumerable<string> wrongAnswers)
     {
         var normalized = Normalize(answer);

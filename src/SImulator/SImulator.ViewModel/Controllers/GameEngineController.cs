@@ -190,7 +190,7 @@ internal sealed class GameEngineController : IQuestionEnginePlayHandler, ISIEngi
             PresentationController.OnSimpleRightAnswer(content.First().Value);
         }
 
-        GameViewModel.ScheduleHostlessContent(content);
+        GameViewModel.ScheduleHostlessContent(content, isLast);
         var hasMedia = PresentationController.OnQuestionContent(content, TryGetMediaUri, textToShow);
 
         if (hasMedia)
@@ -364,7 +364,7 @@ internal sealed class GameEngineController : IQuestionEnginePlayHandler, ISIEngi
 
         if (GameViewModel.PlayWithoutShowman)
         {
-            GameViewModel.HostlessAnswerRevealed = true;
+            GameViewModel.StartHostlessReveal();
         }
 
         GameViewModel.State = QuestionState.Normal;

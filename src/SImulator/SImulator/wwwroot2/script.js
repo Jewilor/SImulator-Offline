@@ -27,14 +27,13 @@ globalThis.siHostlessAppeals = {
             button.style.padding = "0.4rem 0.6rem";
             button.addEventListener("click", async () => {
                 button.disabled = true;
+                this.showStatus("Проверяем оспаривание…");
                 try {
-                    if (await requestAppeal(entry.id)) {
-                        button.textContent = "Оспаривание отправлено";
-                    } else {
-                        button.textContent = "Оспаривание закрыто";
-                    }
+                    const result = await requestAppeal(entry.id);
+                    this.showStatus(result ?? "Оспаривание закрыто");
                 } catch {
                     button.disabled = false;
+                    this.showStatus("Не удалось проверить оспаривание");
                 }
             });
             row.append(label, button);
@@ -45,6 +44,20 @@ globalThis.siHostlessAppeals = {
 
     clear() {
         document.getElementById("hostless-appeals")?.remove();
+    },
+
+    showStatus(message) {
+        document.getElementById("hostless-appeal-result")?.remove();
+        const status = document.createElement("p");
+        status.id = "hostless-appeal-result";
+        status.setAttribute("role", "status");
+        status.textContent = message;
+        Object.assign(status.style, {
+            position: "fixed", right: "0.5rem", bottom: "0.5rem", zIndex: "10000",
+            padding: "0.5rem", color: "#fff", background: "#18243d"
+        });
+        document.body.append(status);
+        window.setTimeout(() => status.remove(), 5_000);
     }
 };
 

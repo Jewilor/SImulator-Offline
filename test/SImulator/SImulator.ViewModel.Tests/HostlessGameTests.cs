@@ -245,7 +245,7 @@ public sealed class HostlessGameTests
     }
 
     [Test]
-    public async Task WebAppeal_RequiresAnotherConnectedPlayerAndAnOpenVerdict()
+    public async Task WebAppeal_RechecksOnceAndDoesNotOpenManualReview()
     {
         await using var game = await StartAsync(new TestPackageSource());
         var first = game.Players[0];
@@ -254,20 +254,18 @@ public sealed class HostlessGameTests
         Assert.That(game.TryConnectPlayer(second.Name, "phone-2"), Is.True);
         await SelectFirstQuestionAsync(game);
         await WaitUntilAsync(() => game.HostlessCanBuzz);
+        Assert.That(await game.TryAppealAsync("phone-2", Guid.NewGuid()), Is.Null);
         game.OnPlayerPressed(first.Name);
         game.OnPlayerAnswered(first.Name, "Игры разума", false);
         var assessment = game.HostlessAssessments.Single();
-        Assert.That(game.TryAppeal("phone-2", assessment.Id), Is.False);
 
         await WaitUntilAsync(() => game.HostlessAppealsOpen);
-        Assert.That(game.TryAppeal("phone-1", assessment.Id), Is.False);
-        Assert.That(game.TryAppeal("unknown", assessment.Id), Is.False);
-        Assert.That(game.TryAppeal("phone-2", assessment.Id), Is.True);
-        Assert.That(game.HostlessReviewPlayer, Is.SameAs(first));
-        Assert.That(game.TryAppeal("phone-2", assessment.Id), Is.False);
-        game.ScoreReviewedAnswer.Execute("wrong");
-        Assert.That(game.TryAppeal("phone-2", assessment.Id), Is.False);
-        Assert.That(first.Sum, Is.EqualTo(-100));
+        Assert.That(await game.TryAppealAsync("phone-1", assessment.Id), Is.Null);
+        Assert.That(await game.TryAppealAsync("unknown", assessment.Id), Is.Null);
+        Assert.That(await game.TryAppealAsync("phone-2", assessment.Id), Is.Not.Null);
+        Assert.That(game.HostlessReviewPlayer, Is.Null);
+        Assert.That(await game.TryAppealAsync("phone-2", assessment.Id), Is.Null);
+        Assert.That(first.Sum, Is.EqualTo(100));
     }
 
     [TestCase("Имя героя", 100)]
@@ -309,7 +307,10 @@ public sealed class HostlessGameTests
             Assert.That(game.OnPlayerPressed(game.Players[0]), Is.True);
         }
 
-        await WaitUntilAsync(() => game.Price == 0);
+        await WaitUntilAsync(() => game.HostlessAnswerRevealed);
+        var revealStarted = System.Diagnostics.Stopwatch.StartNew();
+        await WaitUntilAsync(() => game.Price == 0, timeoutMs: 10_000);
+        Assert.That(revealStarted.Elapsed.TotalSeconds, Is.InRange(7.7, 9.5));
         Assert.That(game.HostlessReviewPlayer, Is.Null);
         Assert.That(game.HostlessAppealsOpen, Is.False);
         Assert.That(game.HostlessAssessments, Is.Empty);

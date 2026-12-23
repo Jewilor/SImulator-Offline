@@ -1001,12 +1001,7 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
     {
         if (PlayWithoutShowman)
         {
-            HostlessAnswerRevealed = true;
-            HostlessAppealsOpen = HostlessAssessments.Count > 0;
-            _hostlessAppealDeadline = Environment.TickCount64 + HostlessAppealWindowMs;
-            OnPropertyChanged(nameof(HostlessAppealsOpen));
-            ShowHostlessReview();
-            UpdateWebAppeals();
+            StartHostlessReveal();
 
             if (comments.Length > 0)
             {
@@ -1016,7 +1011,7 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
             Continuation = EndQuestion;
             if (HostlessReviewPlayer == null)
             {
-                ScheduleHostlessAdvance(HostlessAppealsOpen ? HostlessAppealWindowMs : comments.Length > 0 ? 3_000 : 100);
+                ScheduleHostlessAdvance(GetRemainingHostlessRevealMs());
             }
 
             return RoundTimeMax > 0 && RoundTime >= RoundTimeMax;
