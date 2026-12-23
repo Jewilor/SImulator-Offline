@@ -1,8 +1,10 @@
 ﻿using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.AspNetCore.StaticFiles;
 using SImulator.ViewModel.ButtonManagers;
 using SImulator.ViewModel.Contracts;
 using System.Data;
@@ -10,6 +12,7 @@ using System.IO;
 using System.Text.Json;
 using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
 using Utils;
 
 namespace SImulator.Implementation.ButtonManagers.WebNew;
@@ -17,7 +20,8 @@ namespace SImulator.Implementation.ButtonManagers.WebNew;
 /// <summary>
 /// Provides web-based buttons.
 /// </summary>
-public sealed class WebManagerNew(WebApplication webApplication, IGameRepository gameRepository, IButtonManagerListener buttonManagerListener)
+public sealed class WebManagerNew(WebApplication webApplication, IGameRepository gameRepository, IButtonManagerListener buttonManagerListener,
+    ConcurrentDictionary<Guid, string> pointImages)
     : ButtonManagerBase(buttonManagerListener), ICommandExecutor
 {
     internal static async Task<WebManagerNew> CreateAsync(int port, IButtonManagerListener buttonManagerListener, IPlatformService platformService)
@@ -36,6 +40,9 @@ public sealed class WebManagerNew(WebApplication webApplication, IGameRepository
         builder.Services.AddSingleton<IGameRepository>(gameRepository);
 
         var webApplication = builder.Build();
+        var pointImages = new ConcurrentDictionary<Guid, string>();
+        var contentTypes = new FileExtensionContentTypeProvider();
+        contentTypes.Mappings[".avif"] = "image/avif";
 
         var fileProvider = new PhysicalFileProvider(Path.Combine(AppContext.BaseDirectory, "wwwroot2"));
 
@@ -52,6 +59,18 @@ public sealed class WebManagerNew(WebApplication webApplication, IGameRepository
 
         webApplication.MapGet("/api/v1/info/bots", () => Array.Empty<string>());
 
+        webApplication.MapGet("/hostless-point-image/{id:guid}", (Guid id) =>
+        {
+            if (!pointImages.TryGetValue(id, out var path) || !File.Exists(path) ||
+                !contentTypes.TryGetContentType(path, out var contentType) ||
+                !contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase) || contentType == "image/svg+xml")
+            {
+                return Results.NotFound();
+            }
+
+            return Results.File(path, contentType);
+        });
+
         webApplication.MapGet("/api/v1/info/host", () => new
         {
             ContentInfos = new[] { new { } },
@@ -61,7 +80,7 @@ public sealed class WebManagerNew(WebApplication webApplication, IGameRepository
 
         await webApplication.StartAsync();
 
-        return new WebManagerNew(webApplication, gameRepository, buttonManagerListener);
+        return new WebManagerNew(webApplication, gameRepository, buttonManagerListener, pointImages);
     }
 
     public override bool ArePlayersManaged() => true;
@@ -146,6 +165,29 @@ public sealed class WebManagerNew(WebApplication webApplication, IGameRepository
     {
         var context = webApplication.Services.GetRequiredService<IHubContext<ButtonHubNew, IButtonClient>>();
         context.Clients.Client(connectionId).HostlessQuestionSelection(JsonSerializer.Serialize(selection, JsonSerializerOptions.Web));
+    }
+
+    public void AskPointAnswer(string connectionId, Guid requestId, Uri image, string caption)
+    {
+        if (!image.IsFile)
+        {
+            return;
+        }
+
+        pointImages[requestId] = image.LocalPath;
+        SendPointInput(connectionId, JsonSerializer.Serialize(new { id = requestId, image = $"/hostless-point-image/{requestId}", caption }));
+    }
+
+    public void ClosePointAnswer(string connectionId, Guid requestId)
+    {
+        pointImages.TryRemove(requestId, out _);
+        SendPointInput(connectionId, "null");
+    }
+
+    private void SendPointInput(string connectionId, string payload)
+    {
+        var context = webApplication.Services.GetRequiredService<IHubContext<ButtonHubNew, IButtonClient>>();
+        context.Clients.Client(connectionId).HostlessPointInput(payload);
     }
 }
 
@@ -241,4 +283,7 @@ internal sealed class GameRepository(IButtonManagerListener listener, IPlatformS
     public Task<bool> TrySelectQuestionAsync(string connectionId, int selectionId, int themeIndex, int questionIndex) =>
         UI.ExecuteAsync(() => listener.TrySelectQuestion(connectionId, selectionId, themeIndex, questionIndex),
             exc => platformService.ShowMessage(exc.Message));
+
+    public Task<bool> TrySubmitPointAsync(string connectionId, Guid requestId, double x, double y) =>
+        UI.ExecuteAsync(() => listener.TrySubmitPoint(connectionId, requestId, x, y), exc => platformService.ShowMessage(exc.Message));
 }

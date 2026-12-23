@@ -3,7 +3,8 @@ using System.Text;
 
 namespace SICore;
 
-internal static class AnswerChecker
+/// <summary>Utilities for comparing quiz answers to an answer key.</summary>
+public static class AnswerChecker
 {
     private const double MinimumCharacterDistance = 0.81;
     private const double MinimumNumberDistance = 0.99;
@@ -44,7 +45,8 @@ internal static class AnswerChecker
         int.TryParse(playerAnswer, out var playerNumber) &&
         Math.Abs(playerNumber - rightNumber) <= deviation;
 
-    internal static bool IsPointAnswerRight(string playerAnswer, string rightAnswer, double deviation)
+    /// <summary>Checks normalized image coordinates against the author's target and tolerance.</summary>
+    public static bool IsPointAnswerRight(string playerAnswer, string rightAnswer, double deviation)
     {
         var rightPointParsed = ParsePoint(rightAnswer);
 

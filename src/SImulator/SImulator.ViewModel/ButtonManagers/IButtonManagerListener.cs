@@ -39,4 +39,6 @@ public interface IButtonManagerListener
     Task<string?> TryAppealAsync(string connectionId, Guid assessmentId) => Task.FromResult<string?>(null);
 
     bool TrySelectQuestion(string connectionId, int selectionId, int themeIndex, int questionIndex) => false;
+
+    bool TrySubmitPoint(string connectionId, Guid requestId, double x, double y) => false;
 }

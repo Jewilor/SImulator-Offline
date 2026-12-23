@@ -562,6 +562,10 @@ public sealed class WebPresentationController : IPresentationController, IWebInt
     public void TrackMediaCompletion(string contentType) =>
         SendMessage(new { Type = "trackMediaCompletion", ContentType = contentType });
 
+    public void SetPointInput(Guid? requestId) => SendMessage(new { Type = "pointInput", RequestId = requestId });
+
+    public void ShowPointAnswer(string[] points) => SendMessage(new { Type = "pointSolution", Points = points });
+
     public void OnSimpleRightAnswer(string answer) => SendMessage(new
     {
         Type = "rightAnswer",
@@ -681,6 +685,19 @@ public sealed class WebPresentationController : IPresentationController, IWebInt
 
             case "move":
                 _presentationListener.AskNext();
+                break;
+
+            case "gameThemesFinished":
+                UI.Execute(_presentationListener.OnGameThemesFinished, OnError);
+                break;
+
+            case "submitPoint":
+                if (data.TryGetValue("id", out var pointId) && pointId.TryGetGuid(out var requestId) &&
+                    data.TryGetValue("x", out var pointX) && pointX.TryGetDouble(out var x) &&
+                    data.TryGetValue("y", out var pointY) && pointY.TryGetDouble(out var y))
+                {
+                    UI.Execute(() => _presentationListener.SubmitPoint(requestId, x, y), OnError);
+                }
                 break;
 
             case "mediaCompleted":

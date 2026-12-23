@@ -87,3 +87,45 @@ button.join:nth-child(1), button.join:nth-child(3) {
 #hostless-question-selection p:empty {
     display: none;
 }
+
+#hostless-point-input {
+    position: fixed;
+    z-index: 9999;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.75rem;
+    box-sizing: border-box;
+    color: #fff;
+    background: #18243d;
+    font: 1rem system-ui, sans-serif;
+}
+
+#hostless-point-input h2 { margin: 0; font-size: 1.15rem; white-space: pre-line; }
+#hostless-point-input p { margin: 0; }
+.point-image-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.point-image-controls button {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+    padding: 0.3rem 0.65rem;
+    color: inherit;
+    background: #284570;
+    border: 1px solid #7998cb;
+    border-radius: 0.35rem;
+    font: inherit;
+}
+.point-image-controls button:disabled { opacity: 0.55; }
+.point-image-viewport { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.point-image-frame { position: relative; width: 100%; }
+.point-image-frame img { display: block; width: 100%; height: auto; user-select: none; cursor: crosshair; }
+.point-image-marker {
+    position: absolute;
+    width: 1.4rem;
+    height: 1.4rem;
+    border-radius: 50%;
+    border: 3px solid #fff;
+    box-shadow: 0 0 0 3px #264d9a;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}

@@ -24,4 +24,8 @@ public interface IPresentationListener
     void OnMediaProgress(double progress);
 
     void OnRoundThemesFinished();
+
+    void OnGameThemesFinished() { }
+
+    void SubmitPoint(Guid requestId, double x, double y) { }
 }

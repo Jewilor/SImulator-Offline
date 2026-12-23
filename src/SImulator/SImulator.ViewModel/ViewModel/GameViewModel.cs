@@ -757,6 +757,8 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
         _presentationListener.MediaProgress += GameHost_MediaProgress;
         _presentationListener.MediaEnd += GameHost_MediaEnd;
         _presentationListener.RoundThemesFinished += GameHost_RoundThemesFinished;
+        _presentationListener.GameThemesFinished += GameHost_GameThemesFinished;
+        _presentationListener.PointSubmitted += (id, x, y) => SubmitHostlessPoint(id, x, y);
         _presentationListener.AnswerSelected += PresentationListener_AnswerSelected;
 
         if (managed)
@@ -1036,6 +1038,14 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
         PresentationController.OnQuestionEnd();
         _gameActions.MoveNext();
         return true;
+    }
+
+    private void GameHost_GameThemesFinished()
+    {
+        if (PlayWithoutShowman && LocalInfo.TStage == TableStage.GameThemes)
+        {
+            ScheduleHostlessAdvance(100);
+        }
     }
 
     private void GameHost_RoundThemesFinished()
@@ -1734,11 +1744,13 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
 
     internal void OnGameThemes(IEnumerable<string> themes)
     {
-        PresentationController.SetGameThemes(themes);
+        var names = themes.ToArray();
+        PresentationController.SetGameThemes(names);
         LocalInfo.TStage = TableStage.GameThemes;
         if (PlayWithoutShowman)
         {
-            ScheduleHostlessAdvance(1_800);
+            // The board signals completion when its scrolling animation ends.
+            ScheduleHostlessAdvance((Math.Max(3, names.Length) + 2) * 1_000);
         }
     }
 

@@ -21,6 +21,10 @@ public interface ICommandExecutor
     void SetAppeals(string connectionId, IReadOnlyList<WebAppeal> appeals) { }
 
     void SetQuestionSelection(string connectionId, WebQuestionSelection? selection) { }
+
+    void AskPointAnswer(string connectionId, Guid requestId, Uri image, string caption) { }
+
+    void ClosePointAnswer(string connectionId, Guid requestId) { }
 }
 
 public sealed record WebAppeal(Guid Id, string Name, string Answer, int Points);

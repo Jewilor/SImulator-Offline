@@ -124,6 +124,11 @@ public sealed class ButtonHubNew(IGameRepository gameRepository, IHubContext<But
             ? gameRepository.TrySelectQuestionAsync(Context.ConnectionId, selectionId, themeIndex, questionIndex)
             : Task.FromResult(false);
 
+    public Task<bool> SubmitHostlessPoint(string requestId, double x, double y) =>
+        Context.Items.ContainsKey("userName") && System.Guid.TryParse(requestId, out var id)
+            ? gameRepository.TrySubmitPointAsync(Context.ConnectionId, id, x, y)
+            : Task.FromResult(false);
+
     public async Task LeaveGame()
     {
         var gameId = 1;

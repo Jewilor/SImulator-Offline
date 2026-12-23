@@ -125,6 +125,113 @@ globalThis.siHostlessQuestionSelection = {
     }
 };
 
+globalThis.siHostlessPointInput = {
+    receive(payload, submitPoint) {
+        this.clear();
+        const input = JSON.parse(payload);
+        if (!input) {
+            return;
+        }
+
+        const panel = document.createElement("section");
+        panel.id = "hostless-point-input";
+        const title = document.createElement("h2");
+        title.textContent = input.caption || "Укажите точку на картинке";
+        const status = document.createElement("p");
+        status.setAttribute("role", "status");
+        status.textContent = "Отметьте точку и подтвердите выбор.";
+        const viewport = document.createElement("div");
+        viewport.className = "point-image-viewport";
+        const frame = document.createElement("div");
+        frame.className = "point-image-frame";
+        const image = document.createElement("img");
+        image.alt = "Картинка для выбора точки";
+        image.draggable = false;
+        image.src = input.image;
+        const marker = document.createElement("span");
+        marker.className = "point-image-marker";
+        marker.hidden = true;
+        const controls = document.createElement("div");
+        controls.className = "point-image-controls";
+        const zoomOut = document.createElement("button");
+        zoomOut.type = "button";
+        zoomOut.textContent = "−";
+        zoomOut.setAttribute("aria-label", "Уменьшить");
+        const zoomIn = document.createElement("button");
+        zoomIn.type = "button";
+        zoomIn.textContent = "+";
+        zoomIn.setAttribute("aria-label", "Увеличить");
+        const confirm = document.createElement("button");
+        confirm.type = "button";
+        confirm.textContent = "Подтвердить точку";
+        confirm.disabled = true;
+
+        let zoom = 1;
+        let selectedPoint;
+        let submitting = false;
+        function setZoom(nextZoom) {
+            const centerX = (viewport.scrollLeft + Math.min(viewport.clientWidth, frame.offsetWidth) / 2) / frame.offsetWidth;
+            const centerY = (viewport.scrollTop + Math.min(viewport.clientHeight, frame.offsetHeight) / 2) / frame.offsetHeight;
+            zoom = nextZoom;
+            frame.style.width = `${zoom * 100}%`;
+            viewport.scrollLeft = centerX * frame.offsetWidth - viewport.clientWidth / 2;
+            viewport.scrollTop = centerY * frame.offsetHeight - viewport.clientHeight / 2;
+            zoomOut.disabled = zoom <= 1;
+            zoomIn.disabled = zoom >= 4;
+        }
+
+        zoomOut.disabled = true;
+        zoomOut.addEventListener("click", () => setZoom(Math.max(1, zoom / Math.SQRT2)));
+        zoomIn.addEventListener("click", () => setZoom(Math.min(4, zoom * Math.SQRT2)));
+        image.addEventListener("error", () => { status.textContent = "Картинка не загрузилась."; });
+        image.addEventListener("click", event => {
+            if (!image.naturalWidth || submitting) {
+                return;
+            }
+
+            const rect = image.getBoundingClientRect();
+            selectedPoint = {
+                x: (event.clientX - rect.left) / rect.width,
+                y: (event.clientY - rect.top) / rect.height
+            };
+            marker.style.left = `${selectedPoint.x * 100}%`;
+            marker.style.top = `${selectedPoint.y * 100}%`;
+            marker.hidden = false;
+            confirm.disabled = false;
+        });
+        confirm.addEventListener("click", async () => {
+            if (!selectedPoint) {
+                return;
+            }
+
+            confirm.disabled = true;
+            submitting = true;
+            status.textContent = "Отправляем точку…";
+            try {
+                if (await submitPoint(input.id, selectedPoint.x, selectedPoint.y)) {
+                    panel.remove();
+                    return;
+                }
+                status.textContent = "Выбор сейчас недоступен.";
+            } catch {
+                status.textContent = "Нет связи с игрой. Попробуйте ещё раз.";
+            }
+            submitting = false;
+            confirm.disabled = false;
+        });
+
+        frame.append(image, marker);
+        viewport.append(frame);
+        controls.append(zoomOut, zoomIn, confirm);
+        panel.append(title, status, controls, viewport);
+        document.body.append(panel);
+    },
+
+    clear() {
+        document.getElementById("hostless-point-input")?.remove();
+    }
+};
+
 try {
     sigame.run('reactHost');
 } catch (e) {

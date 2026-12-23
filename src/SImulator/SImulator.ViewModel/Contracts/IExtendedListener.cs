@@ -27,5 +27,9 @@ public interface IExtendedListener : IPresentationListener
 
     event Action RoundThemesFinished;
 
+    event Action? GameThemesFinished;
+
     event Action<int>? AnswerSelected;
+
+    event Action<Guid, double, double>? PointSubmitted;
 }

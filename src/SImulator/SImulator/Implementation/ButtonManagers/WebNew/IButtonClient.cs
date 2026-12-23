@@ -14,6 +14,8 @@ public interface IButtonClient
 
     Task HostlessAppealResult(string result);
 
+    Task HostlessPointInput(string input);
+
     Task HostlessQuestionSelection(string selection);
 
     /// <summary>

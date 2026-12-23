@@ -6,6 +6,10 @@ namespace SImulator.ViewModel.Listeners;
 /// <inheritdoc cref="IExtendedListener" />
 public sealed class PresentationListener : IExtendedListener
 {
+    public event Action<Guid, double, double>? PointSubmitted;
+
+    public void SubmitPoint(Guid requestId, double x, double y) => PointSubmitted?.Invoke(requestId, x, y);
+
     public bool IsMediaEnded { get; set; }
 
     public ICommand? Next { get; set; }
@@ -25,6 +29,10 @@ public sealed class PresentationListener : IExtendedListener
     public event Action<double>? MediaProgress;
 
     public event Action? RoundThemesFinished;
+
+    public event Action? GameThemesFinished;
+
+    public void OnGameThemesFinished() => GameThemesFinished?.Invoke();
 
     public event Action<int>? AnswerSelected;
 

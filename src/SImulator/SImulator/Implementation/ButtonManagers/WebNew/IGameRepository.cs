@@ -29,4 +29,6 @@ public interface IGameRepository
     Task<bool> TryAppealAsync(string connectionId, Guid assessmentId, Func<string, Task> sendResult);
 
     Task<bool> TrySelectQuestionAsync(string connectionId, int selectionId, int themeIndex, int questionIndex);
+
+    Task<bool> TrySubmitPointAsync(string connectionId, Guid requestId, double x, double y);
 }

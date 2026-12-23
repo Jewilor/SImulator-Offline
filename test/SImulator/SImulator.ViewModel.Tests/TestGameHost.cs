@@ -19,6 +19,8 @@ internal sealed class TestGameHost : IExtendedListener
     public event Action MediaEnd { add { } remove { } }
     public event Action<double> MediaProgress { add { } remove { } }
     public event Action RoundThemesFinished { add { } remove { } }
+    public event Action? GameThemesFinished { add { } remove { } }
+    public event Action<Guid, double, double>? PointSubmitted { add { } remove { } }
     public event Action<int>? AnswerSelected { add { } remove { } }
 
     public TestGameHost(EngineBase engine)

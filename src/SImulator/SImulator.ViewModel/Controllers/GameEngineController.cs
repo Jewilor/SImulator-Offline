@@ -102,6 +102,10 @@ internal sealed class GameEngineController : IQuestionEnginePlayHandler, ISIEngi
         }
 
         GameViewModel.IsQuestionFinished = true;
+        if (GameViewModel.IsHostlessPointAnswer)
+        {
+            GameViewModel.SetHostlessPointDuration(duration);
+        }
 
         // Disabled for run timer command so in false start mode when host enables buttons before media finishes it is still possible to control media being played
         // Consider later will this lead to playing issues
@@ -182,6 +186,11 @@ internal sealed class GameEngineController : IQuestionEnginePlayHandler, ISIEngi
             if (item.Type == ContentTypes.Text)
             {
                 GameViewModel.OnQuestionText(item.Value);
+            }
+            else if (GameViewModel.IsHostlessPointAnswer && !GameViewModel.HostlessAnswerRevealed &&
+                item.Type == ContentTypes.Image && item.Placement == ContentPlacements.Screen)
+            {
+                GameViewModel.SetHostlessPointImage(TryGetMediaUri(item));
             }
         }
 
@@ -376,7 +385,10 @@ internal sealed class GameEngineController : IQuestionEnginePlayHandler, ISIEngi
     {
         if (_isAnswer && !_isAnswerSimple)
         {
-            PresentationController.OnComplexRightAnswer(_rightAnswer);
+            if (!GameViewModel.IsHostlessPointAnswer)
+            {
+                PresentationController.OnComplexRightAnswer(_rightAnswer);
+            }
             _isAnswer = false;
         }
 
@@ -425,7 +437,15 @@ internal sealed class GameEngineController : IQuestionEnginePlayHandler, ISIEngi
         return true;
     }
 
-    public bool OnRightAnswerPoint(string rightAnswer) => false;
+    public bool OnRightAnswerPoint(string rightAnswer)
+    {
+        if (GameViewModel.IsHostlessPointAnswer)
+        {
+            PresentationController.ShowPointAnswer(GameViewModel.QuestionAnswers);
+        }
+
+        return false;
+    }
 
     public bool ShouldPlayRoundWithRemovableThemes() => true;
 
@@ -561,7 +581,15 @@ internal sealed class GameEngineController : IQuestionEnginePlayHandler, ISIEngi
         return false;
     }
 
-    public bool OnPointAnswerType(double deviation) => false;
+    public bool OnPointAnswerType(double deviation)
+    {
+        if (GameViewModel.PlayWithoutShowman)
+        {
+            GameViewModel.SetHostlessPointAnswer(deviation);
+        }
+
+        return false;
+    }
 
     public bool OnClientAnswerType() => false;
 

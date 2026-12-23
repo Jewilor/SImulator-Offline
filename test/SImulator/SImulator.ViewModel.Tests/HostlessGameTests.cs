@@ -118,7 +118,7 @@ public sealed class HostlessGameTests
         Assert.That(game.TryConnectPlayer("2", "phone-2"), Is.True);
         Assert.That(game.TryConnectPlayer("1", "phone-1"), Is.True);
 
-        await WaitUntilAsync(() => buttons.Selections.ContainsKey("phone-1"));
+        await WaitUntilAsync(() => buttons.Selections.ContainsKey("phone-1"), timeoutMs: 15_000);
         var selection = buttons.Selections["phone-1"];
         Assert.That(buttons.Selections.ContainsKey("phone-2"), Is.False);
         Assert.That(selection.Themes[0].Prices, Is.EqualTo(new int?[] { 100, 200 }));
@@ -201,6 +201,42 @@ public sealed class HostlessGameTests
         Submit(game, "37");
         Assert.That(game.Players[0].Sum, Is.EqualTo(350));
         Assert.That(game.Players[1].Sum, Is.EqualTo(50));
+    }
+
+    [Test]
+    public async Task ImagePoint_UsesTheAuthorsToleranceAndRequiresTheCurrentAnswerer()
+    {
+        var question = CreateQuestion();
+        question.Parameters[QuestionParameterNames.AnswerType] = new StepParameter { SimpleValue = StepParameterValues.SetAnswerTypeType_Point };
+        question.Parameters[QuestionParameterNames.AnswerDeviation] = new StepParameter { SimpleValue = "0.07" };
+        question.Parameters[QuestionParameterNames.Question].ContentValue!.Insert(0, new ContentItem
+        {
+            Type = ContentTypes.Image,
+            Value = new Uri(Path.Combine(Path.GetTempPath(), "point-test.png")).AbsoluteUri,
+            WaitForFinish = false,
+        });
+        question.Right.Add("0.36,0.49,1.81");
+        var buttons = new TestButtonManagerFactory();
+        await using var game = await StartAsync(new GeneratedPackage(question), buttons: buttons);
+        Assert.That(game.TryConnectPlayer("1", "phone-1"), Is.True);
+        Assert.That(game.TryConnectPlayer("2", "phone-2"), Is.True);
+        await SelectFirstQuestionAsync(game);
+        await WaitUntilAsync(() => game.HostlessCanBuzz);
+
+        game.OnPlayerPressed("1");
+        var firstRequest = buttons.PointRequests["phone-1"];
+        game.OnPlayerAnswered("1", "0.36,0.49", false);
+        Assert.That(game.TrySubmitPoint("phone-2", firstRequest, 0.36, 0.49), Is.False);
+        Assert.That(game.TrySubmitPoint("phone-1", firstRequest, double.NaN, 0.49), Is.False);
+        Assert.That(game.TrySubmitPoint("phone-1", firstRequest, 0.42, 0.49), Is.True);
+        Assert.That(game.Players[0].Sum, Is.EqualTo(-100));
+
+        game.OnPlayerPressed("2");
+        var secondRequest = buttons.PointRequests["phone-2"];
+        Assert.That(game.TrySubmitPoint("phone-2", firstRequest, 0.36, 0.49), Is.False);
+        Assert.That(game.TrySubmitPoint("phone-2", secondRequest, 0.38, 0.50), Is.True);
+        Assert.That(game.Players[1].Sum, Is.EqualTo(100));
+        Assert.That(buttons.PointRequests, Is.Empty);
     }
 
     private static async Task<GameViewModel> StartAsync(

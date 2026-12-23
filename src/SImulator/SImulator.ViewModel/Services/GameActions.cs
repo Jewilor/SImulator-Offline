@@ -62,7 +62,7 @@ internal sealed class GameActions : IGameActions, ITaskRunHandler<Tasks>
 
                 _presentationController.SetTheme(_themeNames[arg], true);
                 _nextThemeIndex = arg + 1;
-                _taskRunner.ScheduleExecution(Tasks.ShowTheme, GameViewModel.PlayWithoutShowman ? 3.5 : 20, arg + 1);
+                _taskRunner.ScheduleExecution(Tasks.ShowTheme, 20, arg + 1);
                 break;
         }
     }

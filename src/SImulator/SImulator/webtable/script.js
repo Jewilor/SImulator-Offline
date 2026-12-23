@@ -1,11 +1,17 @@
 let mediaToTrack;
 let trackedMedia;
 let readyTimer;
+let pointRequest;
 const boardLoadId = Date.now().toString(36) + Math.random().toString(36).slice(2);
 
 window.chrome.webview.addEventListener('message', ({ data }) => {
     if (data?.type === 'hostReady' && data.id === boardLoadId) {
         clearInterval(readyTimer);
+    } else if (data?.type === 'pointInput') {
+        pointRequest = data.requestId;
+        document.body.classList.toggle('choosing-image-point', Boolean(pointRequest));
+    } else if (data?.type === 'pointSolution') {
+        showPointSolution(data.points);
     } else if (data?.type === 'trackMediaCompletion') {
         mediaToTrack = data.contentType;
         trackedMedia = undefined;
@@ -17,6 +23,44 @@ window.chrome.webview.addEventListener('message', ({ data }) => {
         }
     }
 });
+
+globalThis.siGameThemesFinished = () => window.chrome.webview.postMessage({ type: 'gameThemesFinished' });
+
+function showPointSolution(points) {
+    const image = document.querySelector('#table img.inGameImg');
+    if (!image) {
+        return;
+    }
+
+    const rect = image.getBoundingClientRect();
+    const markers = [];
+    for (const point of points) {
+        const [x, y] = point.split(',').map(Number);
+        if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 1 || y < 0 || y > 1) {
+            continue;
+        }
+
+        const marker = document.createElement('span');
+        marker.className = 'right-image-point';
+        marker.style.left = `${rect.left + rect.width * x}px`;
+        marker.style.top = `${rect.top + rect.height * y}px`;
+        document.body.append(marker);
+        markers.push(marker);
+    }
+
+    const removeMarkers = () => markers.forEach(marker => marker.remove());
+    const listener = ({ data }) => {
+        if (['questionSelected', 'showTable', 'questionEnd', 'stage'].includes(data?.type)) {
+            removeMarkers();
+            window.chrome.webview.removeEventListener('message', listener);
+        }
+    };
+    window.chrome.webview.addEventListener('message', listener);
+    setTimeout(() => {
+        removeMarkers();
+        window.chrome.webview.removeEventListener('message', listener);
+    }, 8_000);
+}
 
 globalThis.siHostlessMediaCompleted = function (type, value) {
     if (trackedMedia?.type === type && trackedMedia.value === value) {
@@ -66,6 +110,18 @@ try {
 }
 
 window.addEventListener('click', function (e) {
+    const image = e.target.closest('#table img.inGameImg');
+    if (pointRequest && image) {
+        const rect = image.getBoundingClientRect();
+        window.chrome.webview.postMessage({
+            type: 'submitPoint',
+            id: pointRequest,
+            x: (e.clientX - rect.left) / rect.width,
+            y: (e.clientY - rect.top) / rect.height
+        });
+        return;
+    }
+
     const option = e.target.closest('.answerOption');
 
     if (option) {

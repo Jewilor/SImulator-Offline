@@ -2,6 +2,7 @@ using SImulator.ViewModel.Model;
 using SImulator.ViewModel.Properties;
 using SImulator.ViewModel.Services;
 using SImulator.ViewModel.Contracts;
+using SICore;
 using SIPackages;
 using SIPackages.Core;
 using SIUI.ViewModel;
@@ -22,6 +23,10 @@ public sealed partial class GameViewModel
     private bool _hostlessAnswerRevealed;
     private bool _hostlessDirect;
     private int? _hostlessNumericDeviation;
+    private double? _hostlessPointDeviation;
+    private int _hostlessPointDuration;
+    private Uri? _hostlessPointImage;
+    private Guid? _hostlessPointRequest;
     internal string[] HostlessWrongAnswers { get; set; } = [];
     internal string HostlessQuestionText { get; set; } = "";
     private readonly List<string> _hostlessDisplayedText = new();
@@ -283,6 +288,54 @@ public sealed partial class GameViewModel
 
     internal void SetHostlessNumericAnswer(int deviation) => _hostlessNumericDeviation = deviation;
 
+    internal void SetHostlessPointAnswer(double deviation) =>
+        _hostlessPointDeviation = double.IsFinite(deviation) ? Math.Max(0.02, deviation) : 0.02;
+
+    internal bool IsHostlessPointAnswer => PlayWithoutShowman && _hostlessPointDeviation.HasValue;
+
+    internal void SetHostlessPointDuration(int duration) => _hostlessPointDuration = duration;
+
+    internal void SetHostlessPointImage(string? uri)
+    {
+        if (Uri.TryCreate(uri, UriKind.Absolute, out var image))
+        {
+            _hostlessPointImage = image;
+        }
+    }
+
+    /// <summary>Submits the selected image point for this player's current turn.</summary>
+    public bool TrySubmitPoint(string connectionId, Guid requestId, double x, double y) =>
+        HostlessAnswerer is { IsConnected: true } player && player.Id == connectionId &&
+        SubmitHostlessPoint(requestId, x, y);
+
+    private bool SubmitHostlessPoint(Guid requestId, double x, double y)
+    {
+        if (_hostlessPointRequest != requestId || HostlessAnswerer == null || IsPaused || _isDisposed ||
+            !double.IsFinite(x) || !double.IsFinite(y) || x is < 0 or > 1 || y is < 0 or > 1)
+        {
+            return false;
+        }
+
+        FinishHostlessAnswer(FormattableString.Invariant($"{x:R},{y:R}"));
+        return true;
+    }
+
+    private void CloseHostlessPointInput()
+    {
+        if (_hostlessPointRequest is not { } requestId)
+        {
+            return;
+        }
+
+        if (HostlessAnswerer?.Id is { } connectionId)
+        {
+            _buttonManager?.TryGetCommandExecutor()?.ClosePointAnswer(connectionId, requestId);
+        }
+
+        _hostlessPointRequest = null;
+        PresentationController.SetPointInput(null);
+    }
+
     private int ApplyScore(PlayerInfo player, bool right, decimal factor = 1m)
     {
         var amount = IsCommonPrice ? (right ? Price : NegativePrice ?? Price) : player.Stake;
@@ -330,6 +383,7 @@ public sealed partial class GameViewModel
             return;
         }
 
+        CloseHostlessPointInput();
         HostlessAnswerer = null;
         _hostlessAdvanceGeneration++;
         _hostlessMediaGeneration = null;
@@ -339,6 +393,9 @@ public sealed partial class GameViewModel
         _hostlessDirectAnswers.Clear();
         _hostlessDirect = false;
         _hostlessNumericDeviation = null;
+        _hostlessPointDeviation = null;
+        _hostlessPointDuration = 0;
+        _hostlessPointImage = null;
         HostlessWrongAnswers = [];
         HostlessQuestionText = "";
         _hostlessDisplayedText.Clear();
@@ -362,7 +419,26 @@ public sealed partial class GameViewModel
         HostlessAnswer = "";
         OnPropertyChanged(nameof(HostlessAnswer));
         HostlessAnswerer = player;
+        if (IsHostlessPointAnswer && _hostlessPointDuration > 0)
+        {
+            ThinkingTimeMax = _hostlessPointDuration;
+        }
+
         RunThinkingTimer_Executed(0);
+
+        if (IsHostlessPointAnswer)
+        {
+            var requestId = Guid.NewGuid();
+            _hostlessPointRequest = requestId;
+            PresentationController.SetPointInput(requestId);
+            if (player.IsConnected && player.Id is { } pointConnectionId && _hostlessPointImage is { } image)
+            {
+                var caption = _hostlessDisplayedText.Count > 0 ? string.Join("\n", _hostlessDisplayedText.Distinct()) : HostlessQuestionText;
+                _buttonManager?.TryGetCommandExecutor()?.AskPointAnswer(pointConnectionId, requestId, image, caption);
+            }
+
+            return;
+        }
 
         if (player.IsConnected && player.Id is { } connectionId)
         {
@@ -430,6 +506,11 @@ public sealed partial class GameViewModel
 
     private void SubmitHostlessText(string text, string? connectionId = null)
     {
+        if (IsHostlessPointAnswer)
+        {
+            return;
+        }
+
         var answer = text.Trim();
 
         if (answer.Length is 0 or > 512)
@@ -469,6 +550,7 @@ public sealed partial class GameViewModel
             return;
         }
 
+        CloseHostlessPointInput();
         HostlessAnswerer = null;
         StopThinkingTimer_Executed(0);
 
@@ -519,7 +601,7 @@ public sealed partial class GameViewModel
         var basicVerdict = JudgeHostlessAnswer(answer);
         decimal? factor = basicVerdict.HasValue ? (basicVerdict.Value ? 1m : -1m) : null;
 
-        if (_hostlessNumericDeviation == null && LocalInfo.LayoutMode != LayoutMode.AnswerOptions)
+        if (_hostlessNumericDeviation == null && !IsHostlessPointAnswer && LocalInfo.LayoutMode != LayoutMode.AnswerOptions)
         {
             factor = await JudgeHostlessTextAsync(answer, basicVerdict) ?? factor;
         }
@@ -577,6 +659,11 @@ public sealed partial class GameViewModel
     private bool? JudgeHostlessAnswer(string answer)
     {
         var keys = QuestionAnswers.Where(key => !string.IsNullOrWhiteSpace(key)).ToArray();
+
+        if (_hostlessPointDeviation is double pointDeviation)
+        {
+            return keys.Any(key => AnswerChecker.IsPointAnswerRight(answer, key, pointDeviation));
+        }
 
         if (LocalInfo.LayoutMode == LayoutMode.AnswerOptions)
         {
@@ -712,7 +799,7 @@ public sealed partial class GameViewModel
         var penalty = Settings.Model.SubstractOnWrong ? (IsCommonPrice ? NegativePrice ?? Price : assessment.Player.Stake) : 0;
         var basicVerdict = JudgeHostlessAnswer(assessment.Answer);
         UpdateWebAppeals();
-        var verdict = _hostlessNumericDeviation.HasValue || LocalInfo.LayoutMode == LayoutMode.AnswerOptions
+        var verdict = _hostlessNumericDeviation.HasValue || IsHostlessPointAnswer || LocalInfo.LayoutMode == LayoutMode.AnswerOptions
             ? basicVerdict.HasValue ? (basicVerdict.Value ? 1m : -1m) : (decimal?)null
             : await JudgeHostlessTextAsync(assessment.Answer, basicVerdict, isAppeal: true);
 

@@ -159,6 +159,10 @@ public interface IPresentationController : IDisposable
 
     void TrackMediaCompletion(string contentType) { }
 
+    void SetPointInput(Guid? requestId) { }
+
+    void ShowPointAnswer(string[] points) { }
+
     void PlayerIsRight(int playerIndex);
 
     void PlayerIsWrong(int playerIndex);
