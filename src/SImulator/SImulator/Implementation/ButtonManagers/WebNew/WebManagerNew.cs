@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging;
 using Microsoft.AspNetCore.StaticFiles;
 using SImulator.ViewModel.ButtonManagers;
 using SImulator.ViewModel.Contracts;
@@ -21,15 +22,19 @@ namespace SImulator.Implementation.ButtonManagers.WebNew;
 /// Provides web-based buttons.
 /// </summary>
 public sealed class WebManagerNew(WebApplication webApplication, IGameRepository gameRepository, IButtonManagerListener buttonManagerListener,
-    ConcurrentDictionary<Guid, string> pointImages)
+    ConcurrentDictionary<Guid, string> pointImages, string accessCode)
     : ButtonManagerBase(buttonManagerListener), ICommandExecutor
 {
+    /// <inheritdoc />
+    public override string WebAccessCode => accessCode;
+
     internal static async Task<WebManagerNew> CreateAsync(int port, IButtonManagerListener buttonManagerListener, IPlatformService platformService)
     {
         var builder = WebApplication.CreateBuilder();
 
         // Configure the URL for the web application
         builder.WebHost.UseUrls($"http://+:{port}/");
+        builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 
         builder.Services
             .AddSignalR(options => options.HandshakeTimeout = TimeSpan.FromMinutes(1))
@@ -40,6 +45,8 @@ public sealed class WebManagerNew(WebApplication webApplication, IGameRepository
         builder.Services.AddSingleton<IGameRepository>(gameRepository);
 
         var webApplication = builder.Build();
+        var roomAccess = new WebRoomAccess(port);
+        roomAccess.Protect(webApplication);
         var pointImages = new ConcurrentDictionary<Guid, string>();
         var contentTypes = new FileExtensionContentTypeProvider();
         contentTypes.Mappings[".avif"] = "image/avif";
@@ -80,7 +87,7 @@ public sealed class WebManagerNew(WebApplication webApplication, IGameRepository
 
         await webApplication.StartAsync();
 
-        return new WebManagerNew(webApplication, gameRepository, buttonManagerListener, pointImages);
+        return new WebManagerNew(webApplication, gameRepository, buttonManagerListener, pointImages, roomAccess.Code);
     }
 
     public override bool ArePlayersManaged() => true;
@@ -217,12 +224,18 @@ internal sealed class GameRepository(IButtonManagerListener listener, IPlatformS
         () => listener.TryConnectPlayer(playerName, id),
         exc => platformService.ShowMessage(exc.Message));
 
-    public Task<bool> TryRemovePlayerAsync(string playerName) => UI.ExecuteAsync(
-        () => listener.TryDisconnectPlayer(playerName),
+    public Task<bool> TryRemovePlayerAsync(string connectionId, string playerName) => UI.ExecuteAsync(
+        () => IsCurrentConnection(connectionId, playerName) && listener.TryDisconnectPlayer(playerName),
         exc => platformService.ShowMessage(exc.Message));
 
-    public void OnPlayerPress(string playerName) => UI.Execute(
-        () => listener.OnPlayerPressed(playerName),
+    public void OnPlayerPress(string connectionId, string playerName) => UI.Execute(
+        () =>
+        {
+            if (IsCurrentConnection(connectionId, playerName))
+            {
+                listener.OnPlayerPressed(playerName);
+            }
+        },
         exc => platformService.ShowMessage(exc.Message));
 
     public void OnPlayerAnswer(string connectionId, string playerName, string answer, bool isPreliminary) => UI.Execute(
@@ -248,8 +261,14 @@ internal sealed class GameRepository(IButtonManagerListener listener, IPlatformS
     private bool IsCurrentConnection(string connectionId, string playerName) =>
         listener.GamePlayers.Any(player => player.IsConnected && player.Id == connectionId && player.Name == playerName);
 
-    public void OnPlayerStake(string playerName, int stake) => UI.Execute(
-        () => listener.OnPlayerStake(playerName, stake),
+    public void OnPlayerStake(string connectionId, string playerName, int stake) => UI.Execute(
+        () =>
+        {
+            if (IsCurrentConnection(connectionId, playerName))
+            {
+                listener.OnPlayerStake(playerName, stake);
+            }
+        },
         exc => platformService.ShowMessage(exc.Message));
 
     public async Task<bool> TryAppealAsync(string connectionId, Guid assessmentId, Func<string, Task> sendResult)

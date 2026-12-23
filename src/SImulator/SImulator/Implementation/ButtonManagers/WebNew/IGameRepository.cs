@@ -14,17 +14,17 @@ public interface IGameRepository
 
     Task<bool> TryAddPlayerAsync(string id, string userName);
 
-    Task<bool> TryRemovePlayerAsync(string playerName);
+    Task<bool> TryRemovePlayerAsync(string connectionId, string playerName);
 
     GameInfo? TryGetGameById(int gameId);
 
-    void OnPlayerPress(string playerName);
+    void OnPlayerPress(string connectionId, string playerName);
 
     void OnPlayerAnswer(string connectionId, string playerName, string answer, bool isPreliminary);
 
     void OnPlayerPass(string connectionId, string playerName);
 
-    void OnPlayerStake(string playerName, int stake);
+    void OnPlayerStake(string connectionId, string playerName, int stake);
 
     Task<bool> TryAppealAsync(string connectionId, Guid assessmentId, Func<string, Task> sendResult);
 

@@ -1,7 +1,3 @@
-﻿using AppRegistryService.Client;
-using AppRegistryService.Contract;
-using AppRegistryService.Contract.Models;
-using AppRegistryService.Contract.Requests;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -15,7 +11,6 @@ using SIStorage.Service.Client;
 using SIStorageService.ViewModel;
 using System;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -25,10 +20,6 @@ using Utils;
 using Settings = SImulator.ViewModel.Model.AppSettings;
 using SImulator.ViewModel.Contracts;
 
-#if DEBUG
-using SIStorage.Service.Contract.Models;
-#endif
-
 namespace SImulator;
 
 /// <summary>
@@ -36,11 +27,6 @@ namespace SImulator;
 /// </summary>
 public partial class App : Application
 {
-    /// <summary>
-    /// Unique application identifier.
-    /// </summary>
-    internal static readonly Guid AppId = Guid.Parse("ea8635a0-183e-47d6-944c-50643e32d689");
-
     private IHost? _host;
 
 #pragma warning disable IDE0052
@@ -81,7 +67,6 @@ public partial class App : Application
     {
         var configuration = ctx.Configuration;
 
-        services.AddAppRegistryServiceClient(configuration);
         services.AddSIStorageServiceClient(configuration);
 
         services.AddSingleton<StorageViewModel>();
@@ -114,19 +99,6 @@ public partial class App : Application
             main.PackageSource = new FilePackageSource(e.Args[0]);
         }
 
-#if DEBUG
-        main.PackageSource = new SIStoragePackageSource(
-            new Package
-            {
-                Name = SImulator.Properties.Resources.TestPackage,
-                ContentUri = new Uri("https://vladimirkhil.com/sistorage/packages/d8faa1a4-2a6f-4103-b298-fd15c6ee3ea6.siq")
-            });
-
-        Settings.ScreenNumber = 2;
-#else
-        ProcessAsync();
-#endif
-
         MainWindow = new CommandWindow { DataContext = main };
         MainWindow.Show();
     }
@@ -147,48 +119,7 @@ public partial class App : Application
 
     internal static Version ProductVersion => typeof(MainViewModel).Assembly.GetName().Version ?? new Version();
 
-#if !DEBUG
-    private async void ProcessAsync(CancellationToken cancellationToken = default)
-    {
-        EnsureThat.EnsureArg.IsNotNull(_host);
-
-        var appRegistryClient = _host.Services.GetRequiredService<IAppRegistryServiceClient>();
-
-        try
-        {
-            var currentVersion = ProductVersion;
-
-            // Update application launch counter
-            await appRegistryClient.Apps.PostAppUsageAsync(
-                AppId,
-                new AppUsageInfo(currentVersion, Environment.OSVersion.Version, RuntimeInformation.OSArchitecture),
-                cancellationToken);
-
-            var delayedErrors = Settings.DelayedErrors;
-
-            while (delayedErrors.Count > 0)
-            {
-                var error = delayedErrors[0];
-
-                await appRegistryClient.Apps.SendAppErrorReportAsync(
-                    AppId,
-                    new AppErrorRequest(Version.Parse(error.Version), Environment.OSVersion.Version, RuntimeInformation.OSArchitecture)
-                    {
-                        ErrorMessage = error.Error,
-                        ErrorTime = error.Time
-                    },
-                    cancellationToken);
-
-                delayedErrors.RemoveAt(0);
-            }
-        }
-        catch
-        {
-        }
-    }
-#endif
-
-    private async void Application_DispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    private void Application_DispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         e.Handled = true;
 
@@ -244,66 +175,6 @@ public partial class App : Application
         else if (e.Exception is InvalidOperationException && e.Exception.Message.Contains("Cannot set Visibility to Visible"))
         {
             // Do nothing
-        }
-        else if (_host != null
-            && MessageBox.Show(
-                string.Format(SImulator.Properties.Resources.ErrorSendConfirm, e.Exception.Message),
-                MainViewModel.ProductName,
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Question) == MessageBoxResult.Yes)
-        {
-            var appRegistryServiceClient = _host.Services.GetRequiredService<IAppRegistryServiceClient>();
-            var version = ProductVersion;
-            var errorMessage = e.Exception.ToStringDemystified();
-
-            try
-            {
-                var result = await appRegistryServiceClient.Apps.SendAppErrorReportAsync(
-                    AppId,
-                    new AppErrorRequest(version, Environment.OSVersion.Version, RuntimeInformation.OSArchitecture)
-                    {
-                        ErrorMessage = errorMessage,
-                        ErrorTime = DateTimeOffset.UtcNow,
-                    });
-
-                switch (result)
-                {
-                    case ErrorStatus.Fixed:
-                        MessageBox.Show(
-                            SImulator.Properties.Resources.ErrorFixed,
-                            MainViewModel.ProductName,
-                            MessageBoxButton.OK,
-                            MessageBoxImage.Information);
-                        break;
-
-                    case ErrorStatus.CannotReproduce:
-                        MessageBox.Show(
-                            SImulator.Properties.Resources.ErrorCannotReproduce,
-                            MainViewModel.ProductName,
-                            MessageBoxButton.OK,
-                            MessageBoxImage.Information);
-                        break;
-                }
-            }
-            catch (Exception)
-            {
-                MessageBox.Show(
-                    SImulator.Properties.Resources.ErrorConnectionError,
-                    MainViewModel.ProductName,
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Error);
-
-                if (Settings.DelayedErrors.Count < 10)
-                {
-                    Settings.DelayedErrors.Add(
-                        new ErrorInfo
-                        {
-                            Time = DateTime.Now,
-                            Error = errorMessage,
-                            Version = version?.ToString() ?? ""
-                        });
-                }
-            }
         }
         else
         {

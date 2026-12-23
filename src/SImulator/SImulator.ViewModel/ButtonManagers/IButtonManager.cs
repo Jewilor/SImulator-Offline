@@ -7,6 +7,9 @@ namespace SImulator.ViewModel.ButtonManagers;
 /// </summary>
 public interface IButtonManager : IAsyncDisposable
 {
+    /// <summary>Gets the room code for web players, if required by the button manager.</summary>
+    string? WebAccessCode => null;
+
     /// <summary>
     /// Does button manager manage player connections.
     /// </summary>

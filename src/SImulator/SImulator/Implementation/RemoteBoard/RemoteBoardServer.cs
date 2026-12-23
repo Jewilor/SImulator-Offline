@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging;
 using SImulator.Properties;
 using System.Collections.Concurrent;
 using System.Diagnostics;
@@ -123,6 +124,7 @@ internal sealed class RemoteBoardServer : IAsyncDisposable
         var baseDir = AppDomain.CurrentDomain.BaseDirectory;
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = baseDir });
         builder.WebHost.UseUrls($"http://127.0.0.1:{port}/");
+        builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 
         var app = builder.Build();
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));

@@ -1,15 +1,7 @@
-# Security Policy
+# Безопасность SImulator Offline
 
-## Supported Versions
+Ветка `master` содержит стабильную версию. Предварительные релизы собраны из `dev`.
 
-Current software version is supported with security updates.
+Сообщайте об уязвимостях через [закрытую форму GitHub](https://github.com/Jewilor/SImulator-Offline/security/advisories/new). Укажите тег релиза, версию Windows и наблюдаемое поведение. Удалите из вложений личные данные, коды входа и чужие паки.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| current | :white_check_mark: |
-
-## Reporting a Vulnerability
-
-If your found a security vulnerabily, create an issue in the project repo. Security issues have the highest priority and are fixes ASAP.
-
-If a security issue could not be described publicly, PM author via Email or other messenger.
+Веб-кнопки предназначены для доверенной локальной сети. Подробнее о передаче данных и локальных журналах см. в [политике конфиденциальности](PRIVACY.md).

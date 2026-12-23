@@ -949,6 +949,12 @@
                                 <Run Text=":" /><Run Text="{Binding Settings.Model.WebPort}" />
                             </TextBlock>
 
+                            <TextBlock x:Name="WebAccessCode"
+                                       VerticalAlignment="Center"
+                                       Margin="10,0,0,0"
+                                       FontWeight="SemiBold"
+                                       Text="{Binding WebAccessCode, StringFormat='PIN {0}'}" />
+
                             <ToggleButton
                                 Content="{x:Static lp:Resources.ShowQRCode}"
                                 IsChecked="{Binding QRCodeShown}"

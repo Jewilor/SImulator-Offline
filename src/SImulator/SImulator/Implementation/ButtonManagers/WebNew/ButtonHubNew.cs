@@ -17,7 +17,9 @@ public sealed class ButtonHubNew(IGameRepository gameRepository, IHubContext<But
 
     public async Task<JoinGame2Result> JoinGame2(JoinGameRequest2 request)
     {
-        if (request.Role != GameRole.Player)
+        if (request.Role != GameRole.Player || Context.Items.ContainsKey("userName") ||
+            string.IsNullOrWhiteSpace(request.UserName) || request.UserName.Length > 64 ||
+            request.UserName.Any(char.IsControl))
         {
             return JoinGame2Result.InvalidRole;
         }
@@ -51,13 +53,13 @@ public sealed class ButtonHubNew(IGameRepository gameRepository, IHubContext<But
 
     public void SendMessage(Message m)
     {
-        var args = m.Text.Split('\n');
-        
-        if (Context.Items["userName"] is not string playerName || args.Length == 0)
+        if (m?.Text is not string text || !Context.Items.TryGetValue("userName", out var name) ||
+            name is not string playerName)
         {
             return;
         }
 
+        var args = text.Split('\n');
         switch (args[0])
         {
             case "ANSWER":
@@ -81,7 +83,7 @@ public sealed class ButtonHubNew(IGameRepository gameRepository, IHubContext<But
                 break;
 
             case "I":
-                gameRepository.OnPlayerPress(playerName);
+                gameRepository.OnPlayerPress(Context.ConnectionId, playerName);
                 break;
 
             case "INFO":
@@ -94,12 +96,12 @@ public sealed class ButtonHubNew(IGameRepository gameRepository, IHubContext<But
                 break;
 
             case "SET_STAKE":
-                if (args.Length < 2 || !int.TryParse(args[2], out var stake))
+                if (args.Length < 3 || !int.TryParse(args[2], out var stake))
                 {
                     return;
                 }
 
-                gameRepository.OnPlayerStake(playerName, stake);
+                gameRepository.OnPlayerStake(Context.ConnectionId, playerName, stake);
                 break;
 
             default:
@@ -141,9 +143,9 @@ public sealed class ButtonHubNew(IGameRepository gameRepository, IHubContext<But
         }
 
         // Remove connection
-        if (Context.Items["userName"] is string playerName)
+        if (Context.Items.Remove("userName", out var name) && name is string playerName)
         {
-            if (await gameRepository.TryRemovePlayerAsync(playerName))
+            if (await gameRepository.TryRemovePlayerAsync(Context.ConnectionId, playerName))
             {
                 await Clients.Group(SubscribersGroup).GamePersonsChanged(gameId, gameRepository.Players);
             }

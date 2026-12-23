@@ -9,6 +9,9 @@ public abstract class ButtonManagerBase : IButtonManager
 
     public ButtonManagerBase(IButtonManagerListener buttonManagerListener) => Listener = buttonManagerListener;
 
+    /// <inheritdoc />
+    public virtual string? WebAccessCode => null;
+
     public virtual bool ArePlayersManaged() => false;
 
     public virtual void OnPlayersChanged() { }

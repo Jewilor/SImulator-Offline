@@ -605,6 +605,9 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
     private void UpdateQRCode() => PresentationController.ShowQRCode(
         _qRCodeShown ? $"http://{_currentIpAddress}:{Settings.Model.WebPort}" : null);
 
+    /// <summary>Gets the code displayed to the organizer for the current web session.</summary>
+    public string? WebAccessCode => _buttonManager?.WebAccessCode;
+
     private bool _isPaused = false;
 
     public bool IsPaused
@@ -1516,6 +1519,7 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
     {
         await StartLocalAnswerModelAsync();
         _buttonManager = await _platformService.ButtonManagerFactory.CreateAsync(Settings.Model, this, _platformService);
+        OnPropertyChanged(nameof(WebAccessCode));
 
         if (_buttonManager != null && _buttonManager.ArePlayersManaged())
         {
