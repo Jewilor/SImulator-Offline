@@ -239,6 +239,26 @@ public sealed class HostlessGameTests
         Assert.That(buttons.PointRequests, Is.Empty);
     }
 
+    [Test]
+    public async Task PointQuestionWithoutCoordinatesOrVision_SkipsWithoutOpeningTheBuzzerOrChargingPoints()
+    {
+        var question = CreateQuestion();
+        question.Parameters[QuestionParameterNames.AnswerType] = new StepParameter { SimpleValue = StepParameterValues.SetAnswerTypeType_Point };
+        question.Parameters[QuestionParameterNames.Question].ContentValue!.Insert(0, new ContentItem
+        {
+            Type = ContentTypes.Image,
+            Value = new Uri(Path.Combine(Path.GetTempPath(), "vision-test.png")).AbsoluteUri,
+            WaitForFinish = false,
+        });
+
+        await using var game = await StartAsync(new GeneratedPackage(question));
+        await SelectFirstQuestionAsync(game);
+        await WaitUntilAsync(() => game.HostlessAnswerRevealed);
+        Assert.That(game.HostlessCanBuzz, Is.False);
+        Assert.That(game.HostlessAssessments, Is.Empty);
+        Assert.That(game.Players.Select(player => player.Sum), Is.All.EqualTo(0));
+    }
+
     private static async Task<GameViewModel> StartAsync(
         IPackageSource source, bool subtractOnWrong = true, TestButtonManagerFactory? buttons = null)
     {
@@ -304,15 +324,16 @@ public sealed class HostlessGameTests
         Assert.That(first.Sum, Is.EqualTo(100));
     }
 
-    [TestCase("Имя героя", 100)]
-    [TestCase("Название мультфильма", 50)]
-    [TestCase("Названние мультфильма", 50)]
+    [TestCase("Беймакс", 100)]
+    [TestCase("Город героев", 50)]
+    [TestCase("Гордо героев", 50)]
+    [TestCase("Big Hero 6", 50)]
     public async Task HalfCreditInQuestion_UsesBothPartsOfThePackKey(string answer, int expectedScore)
     {
         var question = CreateQuestion();
         question.Parameters[QuestionParameterNames.Question] = TextContent("Назвать персонажа\nмульт - 0.5");
         question.Parameters[QuestionParameterNames.Answer] = TextContent("Показ эталона");
-        question.Right.Add("Имя героя - Название мультфильма");
+        question.Right.Add("Беймакс - Город героев");
         await using var game = await StartAsync(new GeneratedPackage(question));
         await SelectFirstQuestionAsync(game);
         await WaitUntilAsync(() => game.HostlessCanBuzz);

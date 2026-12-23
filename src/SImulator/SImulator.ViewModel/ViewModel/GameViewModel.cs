@@ -1004,6 +1004,10 @@ public sealed partial class GameViewModel : INotifyPropertyChanged, IButtonManag
         if (PlayWithoutShowman)
         {
             StartHostlessReveal();
+            if (_hostlessPointNotice is { } notice)
+            {
+                comments = string.IsNullOrWhiteSpace(comments) ? notice : $"{comments}\n{notice}";
+            }
 
             if (comments.Length > 0)
             {

@@ -17,6 +17,7 @@ using System.Net;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Xml.Serialization;
 using Utils;
 using Utils.Timers;
@@ -41,6 +42,35 @@ internal sealed class DesktopManager : PlatformManager, IPlatformService
     private MediaTimeline? _mediaTimeline = null;
     private MediaClock? _mediaClock = null;
     private MediaPlayer? _player = null;
+
+    public Task<byte[]?> CropImageForModelAsync(Uri image, PointRegion region, CancellationToken cancellationToken) =>
+        Task.Run(() =>
+        {
+            try
+            {
+                var decoder = BitmapDecoder.Create(image, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+                var bitmap = decoder.Frames[0];
+                var marginX = (region.Right - region.Left) * 0.1;
+                var marginY = (region.Bottom - region.Top) * 0.1;
+                var left = (int)Math.Floor(Math.Max(0, region.Left - marginX) * bitmap.PixelWidth);
+                var top = (int)Math.Floor(Math.Max(0, region.Top - marginY) * bitmap.PixelHeight);
+                var right = (int)Math.Ceiling(Math.Min(1, region.Right + marginX) * bitmap.PixelWidth);
+                var bottom = (int)Math.Ceiling(Math.Min(1, region.Bottom + marginY) * bitmap.PixelHeight);
+                var crop = new CroppedBitmap(bitmap, new Int32Rect(left, top, right - left, bottom - top));
+                var scale = Math.Min(1d, 640d / Math.Max(crop.PixelWidth, crop.PixelHeight));
+                var preview = scale < 1 ? new TransformedBitmap(crop, new ScaleTransform(scale, scale)) : (BitmapSource)crop;
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(preview));
+                using var buffer = new MemoryStream();
+                encoder.Save(buffer);
+                return buffer.ToArray();
+            }
+            catch (Exception exception) when (exception is IOException or NotSupportedException or InvalidOperationException
+                or ArgumentException or FormatException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }, cancellationToken);
 
     internal static XmlSerializer SettingsSerializer { get; } = new(typeof(AppSettings));
 

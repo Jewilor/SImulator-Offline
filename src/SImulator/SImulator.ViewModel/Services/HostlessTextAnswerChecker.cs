@@ -32,7 +32,7 @@ internal static class HostlessTextAnswerChecker
         return keys.Any(key => HasOnlyTypos(answerWords, key));
     }
 
-    private static string Normalize(string answer)
+    internal static string Normalize(string answer)
     {
         var tokens = answer.Normalize().ToLowerInvariant().Replace('ё', 'е')
             .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);

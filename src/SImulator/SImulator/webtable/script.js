@@ -12,6 +12,8 @@ window.chrome.webview.addEventListener('message', ({ data }) => {
         document.body.classList.toggle('choosing-image-point', Boolean(pointRequest));
     } else if (data?.type === 'pointSolution') {
         showPointSolution(data.points);
+    } else if (data?.type === 'pointRegion') {
+        showPointSolution([], data.region);
     } else if (data?.type === 'trackMediaCompletion') {
         mediaToTrack = data.contentType;
         trackedMedia = undefined;
@@ -26,7 +28,7 @@ window.chrome.webview.addEventListener('message', ({ data }) => {
 
 globalThis.siGameThemesFinished = () => window.chrome.webview.postMessage({ type: 'gameThemesFinished' });
 
-function showPointSolution(points) {
+function showPointSolution(points, region) {
     const image = document.querySelector('#table img.inGameImg');
     if (!image) {
         return;
@@ -34,6 +36,16 @@ function showPointSolution(points) {
 
     const rect = image.getBoundingClientRect();
     const markers = [];
+    if (region) {
+        const marker = document.createElement('span');
+        marker.className = 'right-image-region';
+        marker.style.left = `${rect.left + rect.width * region.left}px`;
+        marker.style.top = `${rect.top + rect.height * region.top}px`;
+        marker.style.width = `${rect.width * (region.right - region.left)}px`;
+        marker.style.height = `${rect.height * (region.bottom - region.top)}px`;
+        document.body.append(marker);
+        markers.push(marker);
+    }
     for (const point of points) {
         const [x, y] = point.split(',').map(Number);
         if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 1 || y < 0 || y > 1) {

@@ -32,6 +32,9 @@ public interface IPlatformService
 
     void ClearMedia();
 
+    Task<byte[]?> CropImageForModelAsync(Uri image, PointRegion region, CancellationToken cancellationToken) =>
+        Task.FromResult<byte[]?>(null);
+
     string[] GetComPorts();
 
     string[] GetFonts();

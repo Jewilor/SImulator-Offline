@@ -37,7 +37,8 @@ internal static class HostlessScoringRubric
 
     internal static decimal? GradeCompoundKey(string question, string notes, string answer, string[] keys, string[] wrong, bool allowTypos)
     {
-        if (!ShortRule.IsMatch(question + "\n" + notes))
+        var rule = ShortRule.Match(question + "\n" + notes);
+        if (!rule.Success)
         {
             return null;
         }
@@ -53,7 +54,11 @@ internal static class HostlessScoringRubric
             return 1m;
         }
 
-        return Matches(pairs.Select(parts => parts[1])) ? 0.5m : null;
+        var partial = pairs.Select(parts => parts[1]).ToArray();
+        return Matches(partial) ||
+            (Regex.IsMatch(rule.Groups["part"].Value, @"мульт|фильм|аниме|movie|film|anime", RegexOptions.IgnoreCase) &&
+                HostlessFilmTitles.IsAlternateTitle(answer, partial))
+            ? 0.5m : null;
     }
 
     internal static string[] GetCompoundReferences(string question, string notes, string[] keys, decimal factor) =>

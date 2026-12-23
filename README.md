@@ -1,17 +1,14 @@
 # SImulator без ведущего
 
-Офлайн-игра для Windows x64 с готовыми паками `.siq`. Игроки могут нажимать кнопку и вводить ответы на общем компьютере или с телефонов. SImulator рассчитывает очки, а локальная модель Qwen проверяет смысл текстовых ответов. [Исходный проект VladimirKhil/SI](https://github.com/VladimirKhil/SI)
+Офлайн-игра для Windows x64 с готовыми паками `.siq`. Игроки могут отвечать на общем компьютере или с телефонов. SImulator рассчитывает очки, а локальная Qwen3‑VL проверяет смысл текста и может искать объекты на картинках. [Исходный проект VladimirKhil/SI](https://github.com/VladimirKhil/SI)
 
 ## Установка и обновление
 
-| Если вы… | Скачайте | Что сделать |
-| --- | --- | --- |
-| Запускаете впервые | [Полная сборка RAR, 1,98 ГБ](https://github.com/Jewilor/SImulator-Offline/releases/download/v3.5.0-offline.3/SImulator-Local-2GB-v3.rar) и [обновление ZIP](https://github.com/Jewilor/SImulator-Offline/releases/download/v3.5.0-offline.7/SImulator-Update-v7.zip) | Распакуйте RAR, затем распакуйте ZIP в папку с `SImulator.exe` с заменой файлов. |
-| Уже распаковали предыдущую офлайн-сборку этого форка | [Обновление ZIP](https://github.com/Jewilor/SImulator-Offline/releases/download/v3.5.0-offline.7/SImulator-Update-v7.zip) | Закройте SImulator, распакуйте ZIP в папку с `SImulator.exe` с заменой файлов и запустите приложение снова. На телефонах обновите страницу веб-кнопок. |
+[Скачать полную офлайн-сборку для Windows x64](https://github.com/Jewilor/SImulator-Offline/releases/download/v3.5.0-offline.8/SImulator-Offline-v8.rar). Распакуйте весь архив в новую папку и запустите `SImulator.exe`. При переходе со старой сборки обновите страницу веб-кнопок на телефонах.
 
-Полная сборка включает среду .NET, движок llama.cpp и Qwen3 4B. Для игры и оценки ответов достаточно локальных файлов. Подготовьте архив и пак на компьютере с интернетом и перенесите их на офлайн-ПК.
+В архиве есть среда .NET, llama.cpp, Qwen3‑VL‑2B с компонентом обработки изображений и проверочный пак `Packs\1.siq`.
 
-Держите папки `answer-model`, `webtable` и `wwwroot2` рядом с `SImulator.exe`. В `answer-model` должны быть `qwen.gguf` и `llama-server.exe`. Для встроенного табло Windows нужен WebView2 Runtime. Если его нет, заранее скачайте **Evergreen Standalone Installer x64** для установки без интернета. [WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download)
+Держите папки `answer-model`, `webtable` и `wwwroot2` рядом с `SImulator.exe`. В `answer-model` должны быть `qwen.gguf`, `mmproj.gguf` и `llama-server.exe`. Если на Windows ещё нет WebView2 Runtime, запустите приложенный `OfflinePrerequisites\MicrosoftEdgeWebView2RuntimeInstallerX64.exe`. Он устанавливается без интернета. [Офлайн-установка WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution#offline-deployment)
 
 ## Как начать партию
 
@@ -31,6 +28,8 @@
 ### Как указать точку на картинке
 
 Когда пак просит найти персонажа или объект и автор задал ответ типа «Точка», нажмите **Ответить**. На странице веб-кнопок откроется картинка. Увеличьте её кнопками **+** и **−**, прокрутите до нужного места, затем поставьте метку пальцем или мышью. Метку можно переставить до нажатия **Подтвердить точку**. SImulator сравнит её с координатами и допуском автора. Если пак просит назвать персонажа и задаёт текстовый ключ, введите имя.
+
+Если координат автора нет, SImulator может найти область с помощью Qwen3‑VL до открытия приёма ответов. Это работает для вопросов типа «Точка» и для явных просьб найти объект на картинке без текстового ключа. Программа перепроверяет найденную область по фрагменту изображения. Если объект подтвердить не удалось, вопрос пропускается без изменения счёта. На плотных коллажах возможны пропуски.
 
 ## Как проверяются ответы
 

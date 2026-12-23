@@ -61,6 +61,12 @@ public static class AnswerChecker
         return playerPointParsed.HasValue && CalculatePointDistance((x, y), playerPointParsed.Value) <= deviation;
     }
 
+    /// <summary>Checks that an answer key describes a valid point on an image.</summary>
+    public static bool IsPointAnswerKey(string answer) =>
+        ParsePoint(answer) is { } point && double.IsFinite(point.aspectRatio) &&
+        double.IsFinite(point.X) && point.X >= 0 && point.X <= (point.aspectRatio > 0 ? point.aspectRatio : 1) &&
+        point.Y is >= 0 and <= 1;
+
     /// <summary>
     /// Parses a point answer in "x,y" or "x,y,aspectRatio" format.
     /// </summary>

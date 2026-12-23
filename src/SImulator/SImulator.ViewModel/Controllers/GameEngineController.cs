@@ -1,4 +1,5 @@
 ﻿using SICore.Network.Servers;
+using SICore;
 using SIEngine;
 using SIEngine.Core;
 using SIEngine.Models;
@@ -102,11 +103,16 @@ internal sealed class GameEngineController : IQuestionEnginePlayHandler, ISIEngi
         }
 
         GameViewModel.IsQuestionFinished = true;
-        if (GameViewModel.IsHostlessPointAnswer)
+        if (GameViewModel.PlayWithoutShowman && GameViewModel.TryPrepareHostlessPoint(duration, () => BeginAnswer(mode, duration)))
         {
-            GameViewModel.SetHostlessPointDuration(duration);
+            return;
         }
 
+        BeginAnswer(mode, duration);
+    }
+
+    private void BeginAnswer(string mode, int duration)
+    {
         // Disabled for run timer command so in false start mode when host enables buttons before media finishes it is still possible to control media being played
         // Consider later will this lead to playing issues
         if (GameViewModel.ActiveMediaCommand == GameViewModel.StopMediaTimer)
@@ -187,10 +193,10 @@ internal sealed class GameEngineController : IQuestionEnginePlayHandler, ISIEngi
             {
                 GameViewModel.OnQuestionText(item.Value);
             }
-            else if (GameViewModel.IsHostlessPointAnswer && !GameViewModel.HostlessAnswerRevealed &&
+            else if (GameViewModel.PlayWithoutShowman && !GameViewModel.HostlessAnswerRevealed &&
                 item.Type == ContentTypes.Image && item.Placement == ContentPlacements.Screen)
             {
-                GameViewModel.SetHostlessPointImage(TryGetMediaUri(item));
+                GameViewModel.SetHostlessQuestionImage(TryGetMediaUri(item));
             }
         }
 
@@ -379,6 +385,7 @@ internal sealed class GameEngineController : IQuestionEnginePlayHandler, ISIEngi
         GameViewModel.State = QuestionState.Normal;
         GameViewModel.OnRightAnswer();
         PresentationController.OnAnswerStart();
+        GameViewModel.ShowHostlessPointRegion();
     }
 
     public bool OnRightAnswer()
@@ -441,7 +448,7 @@ internal sealed class GameEngineController : IQuestionEnginePlayHandler, ISIEngi
     {
         if (GameViewModel.IsHostlessPointAnswer)
         {
-            PresentationController.ShowPointAnswer(GameViewModel.QuestionAnswers);
+            PresentationController.ShowPointAnswer(GameViewModel.QuestionAnswers.Where(AnswerChecker.IsPointAnswerKey).ToArray());
         }
 
         return false;

@@ -163,6 +163,8 @@ public interface IPresentationController : IDisposable
 
     void ShowPointAnswer(string[] points) { }
 
+    void ShowPointRegion(PointRegion region) { }
+
     void PlayerIsRight(int playerIndex);
 
     void PlayerIsWrong(int playerIndex);

@@ -566,6 +566,8 @@ public sealed class WebPresentationController : IPresentationController, IWebInt
 
     public void ShowPointAnswer(string[] points) => SendMessage(new { Type = "pointSolution", Points = points });
 
+    public void ShowPointRegion(PointRegion region) => SendMessage(new { Type = "pointRegion", Region = region });
+
     public void OnSimpleRightAnswer(string answer) => SendMessage(new
     {
         Type = "rightAnswer",

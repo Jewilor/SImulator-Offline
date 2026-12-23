@@ -7,6 +7,7 @@ using SIPackages;
 using SIPackages.Core;
 using SIUI.ViewModel;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using Utils.Commands;
@@ -26,6 +27,8 @@ public sealed partial class GameViewModel
     private double? _hostlessPointDeviation;
     private int _hostlessPointDuration;
     private Uri? _hostlessPointImage;
+    private PointRegion? _hostlessPointRegion;
+    private string? _hostlessPointNotice;
     private Guid? _hostlessPointRequest;
     internal string[] HostlessWrongAnswers { get; set; } = [];
     internal string HostlessQuestionText { get; set; } = "";
@@ -295,11 +298,99 @@ public sealed partial class GameViewModel
 
     internal void SetHostlessPointDuration(int duration) => _hostlessPointDuration = duration;
 
-    internal void SetHostlessPointImage(string? uri)
+    internal void SetHostlessQuestionImage(string? uri)
     {
         if (Uri.TryCreate(uri, UriKind.Absolute, out var image))
         {
             _hostlessPointImage = image;
+        }
+    }
+
+    private string GetHostlessQuestionText() =>
+        _hostlessDisplayedText.Count > 0 ? string.Join("\n", _hostlessDisplayedText.Distinct()) : HostlessQuestionText;
+
+    private static readonly Regex FindImageTarget = new(
+        @"^\s*(?:найти|найди(?:те)?|укажите|покажите|отметьте|нажмите\s+на|find|locate|click\s+on|tap\s+on|point\s+to)(?!\p{L})",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    internal bool TryPrepareHostlessPoint(int duration, Action beginAnswer)
+    {
+        var instruction = GetHostlessQuestionText();
+        if (!IsHostlessPointAnswer && _hostlessPointImage != null &&
+            _hostlessNumericDeviation == null && LocalInfo.LayoutMode != LayoutMode.AnswerOptions &&
+            QuestionAnswers.All(string.IsNullOrWhiteSpace) && FindImageTarget.IsMatch(instruction))
+        {
+            SetHostlessPointAnswer(0);
+        }
+
+        if (!IsHostlessPointAnswer)
+        {
+            return false;
+        }
+
+        SetHostlessPointDuration(duration);
+        if (_hostlessPointRegion.HasValue || QuestionAnswers.Any(AnswerChecker.IsPointAnswerKey))
+        {
+            return false;
+        }
+
+        LocateHostlessPointAsync(instruction, beginAnswer);
+        return true;
+    }
+
+    private async void LocateHostlessPointAsync(string instruction, Action beginAnswer)
+    {
+        var generation = _hostlessAdvanceGeneration;
+        PointRegion? region = null;
+        if (_localAnswerModel is { SupportsImages: true } model && _hostlessPointImage is { } image)
+        {
+            CheckingHostlessAnswer = true;
+            PresentationController.SetCaption("Ищем объект на картинке…");
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_answerModelCancellation.Token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(75));
+
+            var candidate = await model.LocateAsync(image, instruction, timeout.Token);
+            if (candidate is { } bounds && !timeout.IsCancellationRequested)
+            {
+                try
+                {
+                    var crop = await _platformService.CropImageForModelAsync(image, bounds, timeout.Token);
+                    if (crop != null && await model.ConfirmRegionAsync(crop, instruction, timeout.Token))
+                    {
+                        region = bounds;
+                    }
+                }
+                catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+                {
+                    // The round can continue without scoring a question whose target could not be verified.
+                }
+            }
+        }
+
+        if (_answerModelCancellation.IsCancellationRequested || generation != _hostlessAdvanceGeneration)
+        {
+            return;
+        }
+
+        CheckingHostlessAnswer = false;
+        UpdateCaption();
+        if (region is { } box)
+        {
+            _hostlessPointRegion = box;
+            beginAnswer();
+            return;
+        }
+
+        _hostlessPointNotice = "Область ответа не определена. Вопрос пропущен без изменения счёта.";
+        _gameLogger.Write("Point answer skipped: {0}", _localAnswerModel?.LastFailure ?? instruction);
+        _gameActions.MoveNext();
+    }
+
+    internal void ShowHostlessPointRegion()
+    {
+        if (_hostlessPointRegion is { } box)
+        {
+            PresentationController.ShowPointRegion(box);
         }
     }
 
@@ -396,6 +487,8 @@ public sealed partial class GameViewModel
         _hostlessPointDeviation = null;
         _hostlessPointDuration = 0;
         _hostlessPointImage = null;
+        _hostlessPointRegion = null;
+        _hostlessPointNotice = null;
         HostlessWrongAnswers = [];
         HostlessQuestionText = "";
         _hostlessDisplayedText.Clear();
@@ -433,7 +526,7 @@ public sealed partial class GameViewModel
             PresentationController.SetPointInput(requestId);
             if (player.IsConnected && player.Id is { } pointConnectionId && _hostlessPointImage is { } image)
             {
-                var caption = _hostlessDisplayedText.Count > 0 ? string.Join("\n", _hostlessDisplayedText.Distinct()) : HostlessQuestionText;
+                var caption = GetHostlessQuestionText();
                 _buttonManager?.TryGetCommandExecutor()?.AskPointAnswer(pointConnectionId, requestId, image, caption);
             }
 
@@ -620,7 +713,7 @@ public sealed partial class GameViewModel
     private async Task<decimal?> JudgeHostlessTextAsync(string answer, bool? basicVerdict, bool isAppeal = false)
     {
         // Capture the question before awaiting the model. A web appeal can finish during the next question.
-        var question = _hostlessDisplayedText.Count > 0 ? string.Join("\n", _hostlessDisplayedText.Distinct()) : HostlessQuestionText;
+        var question = GetHostlessQuestionText();
         var right = QuestionAnswers;
         var wrong = HostlessWrongAnswers;
         var notes = HostlessNotes;
@@ -662,6 +755,13 @@ public sealed partial class GameViewModel
 
         if (_hostlessPointDeviation is double pointDeviation)
         {
+            if (_hostlessPointRegion is { } region)
+            {
+                var coordinates = answer.Split(',');
+                return coordinates.Length == 2 && ParseNumber(coordinates[0]) is double x &&
+                    ParseNumber(coordinates[1]) is double y && region.Contains(x, y);
+            }
+
             return keys.Any(key => AnswerChecker.IsPointAnswerRight(answer, key, pointDeviation));
         }
 
