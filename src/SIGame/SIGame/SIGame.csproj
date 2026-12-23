@@ -65,63 +65,6 @@
       <LastGenOutput>Resources.Designer.cs</LastGenOutput>
       <SubType>Designer</SubType>
     </EmbeddedResource>
-    <None Include="Data\1.siq" />
-    <None Include="Data\2.1.siq" />
-    <None Include="Data\2.2.siq" />
-    <None Include="Data\2.3.siq" />
-    <None Include="Data\pack1-07.siq" />
-    <None Include="Data\pack2-07.siq" />
-    <None Include="Data\pack3-07.siq" />
-    <None Include="Data\Pack3_0.siq" />
-    <None Include="Data\Pack3_1.siq" />
-    <None Include="Data\Pack3_2.siq" />
-    <None Include="Data\pack4-07.siq" />
-    <None Include="Data\pack5-07.siq" />
-    <None Include="Data\pack6-07.siq" />
-    <None Include="Data\pack7-07.siq" />
-    <None Include="Data\pack8-07.siq" />
-    <None Include="Data\Package4_1.siq" />
-    <None Include="Data\Package4_2.siq" />
-    <None Include="Data\Package4_3.siq" />
-    <None Include="Data\Package4_4.siq" />
-    <None Include="Data\Package5_1.siq" />
-    <None Include="Data\Package5_10.siq" />
-    <None Include="Data\Package5_11.siq" />
-    <None Include="Data\Package5_12.siq" />
-    <None Include="Data\Package5_2.siq" />
-    <None Include="Data\Package5_3.siq" />
-    <None Include="Data\Package5_4.siq" />
-    <None Include="Data\Package5_5.siq" />
-    <None Include="Data\Package5_6.siq" />
-    <None Include="Data\Package5_7.siq" />
-    <None Include="Data\Package5_8.siq" />
-    <None Include="Data\Package5_9.siq" />
-    <None Include="Data\Package_2010_1.siq" />
-    <None Include="Data\Package_2010_10.siq" />
-    <None Include="Data\Package_2010_11.siq" />
-    <None Include="Data\Package_2010_12.siq" />
-    <None Include="Data\Package_2010_13.siq" />
-    <None Include="Data\Package_2010_14.siq" />
-    <None Include="Data\Package_2010_15.siq" />
-    <None Include="Data\Package_2010_16.siq" />
-    <None Include="Data\Package_2010_17.siq" />
-    <None Include="Data\Package_2010_18.siq" />
-    <None Include="Data\Package_2010_19.siq" />
-    <None Include="Data\Package_2010_2.siq" />
-    <None Include="Data\Package_2010_20.siq" />
-    <None Include="Data\Package_2010_21.siq" />
-    <None Include="Data\Package_2010_22.siq" />
-    <None Include="Data\Package_2010_23.siq" />
-    <None Include="Data\Package_2010_3.siq" />
-    <None Include="Data\Package_2010_4.siq" />
-    <None Include="Data\Package_2010_5.siq" />
-    <None Include="Data\Package_2010_6.siq" />
-    <None Include="Data\Package_2010_7.siq" />
-    <None Include="Data\Package_2010_8.siq" />
-    <None Include="Data\Package_2010_9.siq" />
-    <None Include="Data\packf-07.siq" />
-    <None Include="Data\pack_kot.siq" />
-    <None Include="Data\Petrov_questions.siq" />
     <None Include="key.snk" />
   </ItemGroup>
   <ItemGroup>

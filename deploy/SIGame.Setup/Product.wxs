@@ -37,7 +37,6 @@
         <Feature Id="ProductFeature" Title="SIGame.Setup" Level="1">
             <ComponentGroupRef Id="ProductComponents" />
             <ComponentGroupRef Id="Sounds" />
-            <ComponentGroupRef Id="Data" />
             <ComponentGroupRef Id="Photo" />
             <ComponentGroupRef Id="licenses" />
 			<ComponentGroupRef Id="native" />
@@ -53,7 +52,6 @@
           <StandardDirectory Id="LocalAppDataFolder">
             <Directory Id="ManufacturerFolder" Name="$(var.ManufacturerEn)">
               <Directory Id="INSTALLLOCATION" Name="$(var.ProductNameEn)">
-                <Directory Id="DataFolder" Name="Data" />
                 <Directory Id="PhotoFolder" Name="Photo" />
                 <Directory Id="SoundsFolder" Name="Sounds" />
                 <Directory Id="LicensesFolder" Name="licenses" />
@@ -171,27 +169,6 @@
       <Component Id="SoundsReg" Guid="{3A0CEBB8-61F3-48B1-A071-25C7300F0F3A}">
         <RegistryValue Root="HKMU" Key="Software\$(var.ManufacturerEn)\$(var.ProductNameEn)" Name="sounds" Type="integer" Value="1" KeyPath="yes" />
         <RemoveFolder Id="SoundsFolder" On="uninstall" />
-      </Component>
-    </ComponentGroup>
-  </Fragment>
-
-  <Fragment>
-    <ComponentGroup Id="Data" Directory="DataFolder">
-      <Component Guid="{A9734969-7E81-4631-830E-925288919228}">
-        <File Id="_1.siq" KeyPath="yes" Source="$(var.SIGame.ProjectDir)Data\1.siq" />
-      </Component>
-      <Component Guid="{A61A3EE2-6862-4DC5-96E6-662F19FAD1CD}">
-        <File Id="Package4_1.siq" KeyPath="yes" Source="$(var.SIGame.ProjectDir)Data\Package4_1.siq" />
-      </Component>
-      <Component Guid="{7BACD631-74EE-4505-BEBB-B98B3958A3C2}">
-        <File Id="Package4_4.siq" KeyPath="yes" Source="$(var.SIGame.ProjectDir)Data\Package4_4.siq" />
-      </Component>
-      <Component Guid="{1784a44d-2095-4efd-8eda-3b6c6048f15b}">
-        <File Id="Petrov_questions.siq" KeyPath="yes" Source="$(var.SIGame.ProjectDir)Data\Petrov_questions.siq" />
-      </Component>
-      <Component Id="DataReg" Guid="{6B5B8AF7-A7D7-4879-AB0D-55EC9E4B9B63}">
-        <RegistryValue Root="HKMU" Key="Software\$(var.ManufacturerEn)\$(var.ProductNameEn)" Name="data" Type="integer" Value="1" KeyPath="yes" />
-        <RemoveFolder Id="DataFolder" On="uninstall" />
       </Component>
     </ComponentGroup>
   </Fragment>
